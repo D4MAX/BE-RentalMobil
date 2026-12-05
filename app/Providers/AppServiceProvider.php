@@ -6,6 +6,8 @@ use App\Services\Pembayaran\MidtransGateway;
 use App\Services\Pembayaran\PembayaranGateway;
 use App\Services\Pembayaran\PembayaranGatewayPalsu;
 use App\Support\PemeriksaanGateway;
+use App\Support\PesanValidasi;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -29,6 +31,11 @@ class AppServiceProvider extends ServiceProvider
             $this->app->environment(), config('midtrans.gateway'), $this->app->runningInConsole(), $_SERVER['argv'] ?? [],
             (bool) config('app.debug'), config('mail.default')
         );
+
+        // Pesan validasi Indonesia untuk semua aturan; pesan khusus dari messages() atau validate() tetap menang
+        Validator::resolver(fn ($translator, $data, $rules, $messages, $attributes) => new \Illuminate\Validation\Validator(
+            $translator, $data, $rules, $messages + PesanValidasi::UMUM, $attributes
+        ));
 
         // Email dari body untuk kunci batas: huruf kecil, tanpa spasi tepi; bukan teks (mis. email[]=x) atau kosong = tidak ada batas email
         $email = fn (Request $r): string => is_string($r->input('email')) ? mb_strtolower(trim($r->input('email'))) : '';

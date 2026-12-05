@@ -2,8 +2,8 @@
 
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\PerpanjangToken;
+use App\Http\Middleware\SeragamkanRespons;
 use Illuminate\Auth\Middleware\Authenticate;
-use App\Http\Middleware\WajibGantiPassword;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -24,16 +24,18 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'peran' => EnsureRole::class,
-            'wajib_ganti_password' => WajibGantiPassword::class,
             'perpanjang_token' => PerpanjangToken::class,
         ]);
+
+        // Global (bukan grup api) agar 404 rute tak dikenal ikut diseragamkan
+        $middleware->append(SeragamkanRespons::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request, $e) => $request->is('api/*') || $request->expectsJson()
         );
 
-        // Semua galat API memakai format {message, code, errors}
+        // Semua galat API memakai format {status, message, code, errors} (status ditambahkan SeragamkanRespons)
         $exceptions->render(function (ValidationException $e, Request $request) {
             if ($request->is('api/*')) {
                 return response()->json([
