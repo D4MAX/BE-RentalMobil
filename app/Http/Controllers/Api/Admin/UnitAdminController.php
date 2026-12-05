@@ -30,7 +30,7 @@ class UnitAdminController extends Controller
         $dipakai = fn ($q) => $q->select(DB::raw(1))->from('pemesanan')
             ->whereColumn('pemesanan.id_kendaraan', 'kendaraan.id_kendaraan')->where('pemesanan.status', 'berjalan');
 
-        $unit = Kendaraan::query()->with('detail', 'tipe:id_tipe,nama')
+        $unit = Kendaraan::query()->with('detail', 'tipe:id_tipe,nama,tahun')
             ->when($d['id_tipe'] ?? null, fn ($q, $v) => $q->where('id_tipe', $v))
             ->when($d['status'] ?? null, fn ($q, $v) => match ($v) {
                 'disewa' => $q->where('status', 'tersedia')->whereExists($dipakai),
@@ -47,8 +47,8 @@ class UnitAdminController extends Controller
 
     public function show(int $id): JsonResponse
     {
-        $u = Kendaraan::query()->with('detail', 'tipe:id_tipe,nama')->find($id)
-            ?? throw new ApiException('Unit tidak ditemukan', 'TIDAK_DITEMUKAN', 404);
+        $u = Kendaraan::query()->with('detail', 'tipe:id_tipe,nama,tahun')->find($id)
+            ?? throw ApiException::tidakDitemukan('Unit');
 
         return response()->json(['data' => $this->kendaraan->bentukUnit($u)]);
     }
@@ -72,7 +72,7 @@ class UnitAdminController extends Controller
     {
         $this->kendaraan->hapusUnit($request->user(), $id, $request->boolean('konfirmasi'));
 
-        return response()->noContent();
+        return response()->json(['message' => 'Unit berhasil dihapus']);
     }
 
     public function status(Request $request, int $id): JsonResponse
@@ -146,7 +146,6 @@ class UnitAdminController extends Controller
             'id_tipe' => ['required', 'integer', Rule::exists('tipe_kendaraan', 'id_tipe')->whereNull('deleted_at')],
             // Pola umum yang longgar: 1-2 huruf, 1-4 angka, 0-3 huruf (sesudah dirapikan, satu spasi antar bagian)
             'plat_nomor' => ['bail', 'required', 'string', 'max:15', 'regex:/^[A-Z]{1,2} \d{1,4}( [A-Z]{1,3})?$/', $this->platUnik($id)],
-            'tahun' => ['required', 'integer', 'between:1990,'.(now()->year + 1)],
             'warna' => ['required', 'string', 'max:30'],
             'transmisi' => ['required', 'in:manual,matic'],
             'km_terakhir' => ['nullable', 'integer', 'min:0'],

@@ -16,8 +16,8 @@ class KatalogFilterTest extends TestCase
 
     private function tipe(string $nama, int $kursi, string $transmisi): void
     {
-        $t = TipeKendaraan::create(['nama' => $nama, 'merk' => 'M', 'kursi' => $kursi, 'bahan_bakar' => 'bensin', 'harga_lepas_kunci_manual' => 300000, 'harga_lepas_kunci_matic' => 350000]);
-        Kendaraan::create(['id_tipe' => $t->id_tipe, 'plat_nomor' => "N {$t->id_tipe} AB", 'tahun' => 2022, 'warna' => 'Putih', 'transmisi' => $transmisi, 'status' => 'tersedia']);
+        $t = TipeKendaraan::create(['nama' => $nama, 'merk' => 'M', 'tahun' => 2022, 'kursi' => $kursi, 'bahan_bakar' => 'bensin', 'harga_lepas_kunci_manual' => 300000, 'harga_lepas_kunci_matic' => 350000]);
+        Kendaraan::create(['id_tipe' => $t->id_tipe, 'plat_nomor' => "N {$t->id_tipe} AB", 'warna' => 'Putih', 'transmisi' => $transmisi, 'status' => 'tersedia']);
     }
 
     private function nama(string $query): array

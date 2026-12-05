@@ -28,7 +28,7 @@ class KatalogController extends Controller
             ->when($request->filled('kursi'), fn ($q) => $q->where('kursi', $request->integer('kursi')))
             ->when($request->filled('transmisi'), fn ($q) => $q->whereHas('kendaraan',
                 fn ($k) => $k->where('transmisi', $request->input('transmisi'))->where('status', 'tersedia')))
-            ->orderBy('nama')
+            ->orderBy('nama')->orderBy('tahun')
             ->get();
 
         $rating = $this->ratingRata($tipe->pluck('id_tipe')->all());

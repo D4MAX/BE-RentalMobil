@@ -55,13 +55,13 @@ class SampahTipeUnitTest extends TestCase
 
     private function bodyTipe(array $ubah = []): array
     {
-        return $ubah + ['nama' => 'Brio', 'merk' => 'Honda', 'kursi' => 5, 'bahan_bakar' => 'bensin',
+        return $ubah + ['nama' => 'Brio', 'merk' => 'Honda', 'tahun' => 2022, 'kursi' => 5, 'bahan_bakar' => 'bensin',
             'harga_sopir_per_hari' => 650000, 'harga_lepas_kunci_manual' => 300000, 'harga_lepas_kunci_matic' => 350000];
     }
 
     private function bodyUnit(int $idTipe, array $ubah = [], array $detail = []): array
     {
-        return $ubah + ['id_tipe' => $idTipe, 'plat_nomor' => 'N 1234 AB', 'tahun' => 2022, 'warna' => 'Putih', 'transmisi' => 'manual', 'km_terakhir' => 100,
+        return $ubah + ['id_tipe' => $idTipe, 'plat_nomor' => 'N 1234 AB', 'warna' => 'Putih', 'transmisi' => 'manual', 'km_terakhir' => 100,
             'detail' => $detail + ['nama_pemilik' => 'PT Contoh', 'status_kepemilikan' => 'milik_perusahaan', 'no_rangka' => 'RANGKA-1', 'no_mesin' => 'MESIN-1',
                 'no_bpkb' => 'BPKB-1', 'masa_berlaku_stnk' => '2027-03-15', 'catatan' => '']];
     }
@@ -71,7 +71,7 @@ class SampahTipeUnitTest extends TestCase
     {
         $id = $this->form(self::TIPE, $this->bodyTipe(['nama' => $nama]) + ['foto' => [UploadedFile::fake()->image('a.jpg')]])->assertCreated()->json('data.id');
         $path = TipeFoto::where('id_tipe', $id)->value('path_foto');
-        $this->panggil('DELETE', self::TIPE."/{$id}")->assertNoContent();
+        $this->panggil('DELETE', self::TIPE."/{$id}")->assertOk()->assertJsonPath('status', 'berhasil');
 
         return [$id, $path];
     }
@@ -81,7 +81,7 @@ class SampahTipeUnitTest extends TestCase
     {
         $tipe = TipeKendaraan::where('nama', 'Avanza')->first() ?? $this->buatTipe(0, 'Avanza');
         $id = $this->form(self::UNIT, $this->bodyUnit($tipe->id_tipe, $ubah, $detail))->assertCreated()->json('data.id');
-        $this->panggil('DELETE', self::UNIT."/{$id}")->assertNoContent();
+        $this->panggil('DELETE', self::UNIT."/{$id}")->assertOk()->assertJsonPath('status', 'berhasil');
 
         return [$id, $tipe->id_tipe];
     }
@@ -101,15 +101,15 @@ class SampahTipeUnitTest extends TestCase
         $akhir = now()->addDays(4)->toDateString();
         $this->assertSame(2, (new KetersediaanService)->sisaUnit($mulai, $akhir)[$tipe->id_tipe]);
 
-        $this->panggil('DELETE', self::UNIT."/{$unit[0]->id_kendaraan}")->assertNoContent();
+        $this->panggil('DELETE', self::UNIT."/{$unit[0]->id_kendaraan}")->assertOk()->assertJsonPath('status', 'berhasil');
 
         $this->assertSame(1, (new KetersediaanService)->sisaUnit($mulai, $akhir)[$tipe->id_tipe]);
         $this->panggil('GET', self::UNIT)->assertOk()->assertJsonCount(1, 'data');
         $this->panggil('GET', self::UNIT."/{$unit[0]->id_kendaraan}")->assertNotFound();
         $this->panggil('GET', self::TIPE."/{$tipe->id_tipe}")->assertOk()->assertJsonPath('data.jumlah_unit', 1);
 
-        $this->panggil('DELETE', self::UNIT."/{$unit[1]->id_kendaraan}")->assertNoContent();
-        $this->panggil('DELETE', self::TIPE."/{$tipe->id_tipe}")->assertNoContent();
+        $this->panggil('DELETE', self::UNIT."/{$unit[1]->id_kendaraan}")->assertOk()->assertJsonPath('status', 'berhasil');
+        $this->panggil('DELETE', self::TIPE."/{$tipe->id_tipe}")->assertOk()->assertJsonPath('status', 'berhasil');
 
         $this->getJson("/api/v1/katalog/tipe?tgl_mulai={$mulai}&durasi=2")->assertOk()->assertJsonCount(0, 'data');
         $this->getJson("/api/v1/katalog/tipe/{$tipe->id_tipe}")->assertNotFound();
@@ -124,7 +124,7 @@ class SampahTipeUnitTest extends TestCase
         [$budi] = $this->buatPelanggan();
         $tipe = $this->buatTipe(2, 'Avanza');
         $unit = $tipe->kendaraan()->orderBy('id_kendaraan')->get();
-        $this->panggil('DELETE', self::UNIT."/{$unit[0]->id_kendaraan}")->assertNoContent();
+        $this->panggil('DELETE', self::UNIT."/{$unit[0]->id_kendaraan}")->assertOk()->assertJsonPath('status', 'berhasil');
 
         // Unit di tempat sampah tidak bisa ditandai, diubah, atau diservis
         $this->panggil('PATCH', self::UNIT."/{$unit[0]->id_kendaraan}/status", ['status' => 'tidak_tersedia'])->assertNotFound();
@@ -138,7 +138,7 @@ class SampahTipeUnitTest extends TestCase
 
         // Tipe di tempat sampah tidak bisa dipesan
         $kosong = $this->buatTipe(0, 'Xenia');
-        $this->panggil('DELETE', self::TIPE."/{$kosong->id_tipe}")->assertNoContent();
+        $this->panggil('DELETE', self::TIPE."/{$kosong->id_tipe}")->assertOk()->assertJsonPath('status', 'berhasil');
         $this->app['auth']->forgetGuards();
         [, $tokenUser] = $this->buatPelanggan('user2@mail.test');
         $this->withToken($tokenUser)->postJson('/api/v1/pemesanan', ['id_tipe' => $kosong->id_tipe])->assertStatus(422);
@@ -209,7 +209,7 @@ class SampahTipeUnitTest extends TestCase
     public function test_pulihkan_unit_dan_unit_dengan_tipe_di_sampah_ditolak_sampai_tipe_dipulihkan(): void
     {
         [$idUnit, $idTipe] = $this->unitDiSampah();
-        $this->panggil('DELETE', self::TIPE."/{$idTipe}")->assertNoContent(); // tipe tanpa unit aktif boleh dibuang
+        $this->panggil('DELETE', self::TIPE."/{$idTipe}")->assertOk()->assertJsonPath('status', 'berhasil'); // tipe tanpa unit aktif boleh dibuang
 
         $this->panggil('POST', self::UNIT."/{$idUnit}/pulihkan")->assertStatus(409)->assertJsonPath('code', 'UNIT_TIPE_DI_SAMPAH')
             ->assertJsonPath('detail.id', $idTipe)->assertJsonPath('detail.nama', 'Avanza');
@@ -235,7 +235,7 @@ class SampahTipeUnitTest extends TestCase
             ->assertJsonPath('code', 'TIPE_ADA_DI_SAMPAH')
             ->assertJsonPath('detail.jenis', 'tipe')->assertJsonPath('detail.id', $id)
             ->assertJsonPath('detail.nama', 'Brio')->assertJsonPath('detail.merk', 'Honda')
-            ->assertJsonPath('detail.kolom_bentrok', ['nama', 'merk'])
+            ->assertJsonPath('detail.kolom_bentrok', ['nama', 'merk', 'tahun'])
             ->assertJsonPath('detail.sisa_hari', 25)
             ->assertJsonStructure(['message', 'code', 'errors' => ['nama'], 'detail' => ['dihapus_pada']]);
         $this->assertStringContainsString('Pulihkan', $r->json('message'));
@@ -337,7 +337,7 @@ class SampahTipeUnitTest extends TestCase
     public function test_hapus_permanen_tipe_ikut_membuang_unit_miliknya_di_tempat_sampah(): void
     {
         [$idUnit, $idTipe] = $this->unitDiSampah();
-        $this->panggil('DELETE', self::TIPE."/{$idTipe}")->assertNoContent();
+        $this->panggil('DELETE', self::TIPE."/{$idTipe}")->assertOk()->assertJsonPath('status', 'berhasil');
 
         $this->panggil('DELETE', self::SAMPAH."/tipe/{$idTipe}?konfirmasi=true")->assertOk()->assertJsonPath('data.unit_ikut_dihapus', 1);
 
@@ -455,7 +455,7 @@ class SampahTipeUnitTest extends TestCase
         [$normal] = $this->unitDiSampah(['plat_nomor' => 'N 4444 DD'], ['no_rangka' => 'R4', 'no_mesin' => 'M4', 'no_bpkb' => 'B4']);
 
         // Tipe kedaluwarsa tetapi unit miliknya ada yang baru dibuang kemarin: tipe dilewati agar unit itu tidak ikut hilang
-        $this->panggil('DELETE', self::TIPE."/{$tipeInduk}")->assertNoContent();
+        $this->panggil('DELETE', self::TIPE."/{$tipeInduk}")->assertOk()->assertJsonPath('status', 'berhasil');
         $this->umurkan(TipeKendaraan::class, $tipeInduk, 60);
         $this->umurkan(Kendaraan::class, $unitBaru, 1);
 
@@ -491,7 +491,7 @@ class SampahTipeUnitTest extends TestCase
         $tipe = $this->buatTipe(2, 'Avanza');
         $unit = $tipe->kendaraan()->orderBy('id_kendaraan')->first();
         $this->buatPesanan($budi, $tipe, ['status' => 'selesai', 'id_kendaraan' => $unit->id_kendaraan]);
-        $this->panggil('DELETE', self::UNIT."/{$unit->id_kendaraan}")->assertNoContent();
+        $this->panggil('DELETE', self::UNIT."/{$unit->id_kendaraan}")->assertOk()->assertJsonPath('status', 'berhasil');
 
         return [$unit->id_kendaraan, $tipe];
     }

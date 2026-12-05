@@ -9,6 +9,7 @@ use App\Models\TipeFoto;
 use App\Models\TipeKendaraan;
 use App\Support\TeksNama;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -51,7 +52,7 @@ class AdminTipeUnitTest extends TestCase
 
     private function bodyTipe(array $ubah = []): array
     {
-        return $ubah + ['nama' => 'Brio', 'merk' => 'Honda', 'kursi' => 5, 'bahan_bakar' => 'bensin',
+        return $ubah + ['nama' => 'Brio', 'merk' => 'Honda', 'tahun' => 2022, 'kursi' => 5, 'bahan_bakar' => 'bensin',
             'harga_sopir_per_hari' => 650000, 'harga_lepas_kunci_manual' => 300000, 'harga_lepas_kunci_matic' => 350000];
     }
 
@@ -60,7 +61,7 @@ class AdminTipeUnitTest extends TestCase
     {
         $sufiks = isset($ubah['plat_nomor']) ? '-'.preg_replace('/\W+/', '', $ubah['plat_nomor']) : '';
 
-        return $ubah + ['id_tipe' => $idTipe, 'plat_nomor' => 'N 1234 AB', 'tahun' => 2022, 'warna' => 'Putih', 'transmisi' => 'manual', 'km_terakhir' => 45800,
+        return $ubah + ['id_tipe' => $idTipe, 'plat_nomor' => 'N 1234 AB', 'warna' => 'Putih', 'transmisi' => 'manual', 'km_terakhir' => 45800,
             'detail' => ['nama_pemilik' => 'PT GantengnyaJatim', 'status_kepemilikan' => 'milik_perusahaan', 'no_rangka' => 'MH4001'.$sufiks, 'no_mesin' => 'L15001'.$sufiks,
                 'no_bpkb' => 'BPKB-001'.$sufiks, 'masa_berlaku_stnk' => '2027-03-15', 'catatan' => '']];
     }
@@ -119,7 +120,7 @@ class AdminTipeUnitTest extends TestCase
 
     private function buatUnitUntukTipe(int $idTipe): void
     {
-        Kendaraan::create(['id_tipe' => $idTipe, 'plat_nomor' => 'N 9 ZZ', 'tahun' => 2022, 'warna' => 'Putih', 'transmisi' => 'manual', 'status' => 'tersedia']);
+        Kendaraan::create(['id_tipe' => $idTipe, 'plat_nomor' => 'N 9 ZZ', 'warna' => 'Putih', 'transmisi' => 'manual', 'status' => 'tersedia']);
     }
 
     public function test_bahan_bakar_hanya_bensin_atau_diesel(): void
@@ -303,8 +304,8 @@ class AdminTipeUnitTest extends TestCase
 
         foreach ([['avanza', 'toyota'], ['AVANZA', 'TOYOTA'], ['  aVANZA ', 'toYOTA'], ['Avanza', 'Toyota']] as [$nama, $merk]) {
             $r = $this->form(self::TIPE, $this->bodyTipe(['nama' => $nama, 'merk' => $merk]))->assertStatus(422)->assertJsonPath('code', 'TIPE_SUDAH_ADA');
-            $this->assertSame('Tipe Avanza dengan merk Toyota sudah ada.', $r->json('message'));
-            $this->assertSame(['Tipe Avanza dengan merk Toyota sudah ada.'], $r->json('errors.nama'));
+            $this->assertSame('Tipe Avanza 2022 dengan merk Toyota sudah ada.', $r->json('message'));
+            $this->assertSame(['Tipe Avanza 2022 dengan merk Toyota sudah ada.'], $r->json('errors.nama'));
         }
         $this->assertSame($jumlah, TipeKendaraan::count());
 
@@ -313,18 +314,63 @@ class AdminTipeUnitTest extends TestCase
         $this->form(self::TIPE, $this->bodyTipe(['nama' => 'Veloz', 'merk' => 'Toyota']))->assertCreated();
     }
 
+    public function test_tipe_bernama_dan_bermerk_sama_dengan_tahun_berbeda_boleh_dibuat(): void
+    {
+        $a = $this->form(self::TIPE, $this->bodyTipe(['nama' => 'Avanza', 'merk' => 'Toyota', 'tahun' => 2019, 'harga_sopir_per_hari' => 600000]))->assertCreated()->assertJsonPath('data.tahun', 2019)->json('data.id');
+        $b = $this->form(self::TIPE, $this->bodyTipe(['nama' => 'Avanza', 'merk' => 'Toyota', 'tahun' => 2024, 'harga_sopir_per_hari' => 750000]))->assertCreated()->assertJsonPath('data.tahun', 2024)->json('data.id');
+        $this->assertNotSame($a, $b);
+
+        // Ubah tahun menjadi tahun tipe lain dengan nama dan merk sama: ditolak
+        $this->form(self::TIPE."/{$b}", $this->bodyTipe(['nama' => 'Avanza', 'merk' => 'Toyota', 'tahun' => 2019]))->assertStatus(422)->assertJsonPath('code', 'TIPE_SUDAH_ADA');
+        $this->panggil('GET', self::TIPE)->assertOk()->assertJsonPath('data.0.tahun', 2019)->assertJsonPath('data.1.tahun', 2024);
+    }
+
+    public function test_duplikat_nama_merk_dan_tahun_ditolak(): void
+    {
+        $this->form(self::TIPE, $this->bodyTipe(['nama' => 'Avanza', 'merk' => 'Toyota', 'tahun' => 2019]))->assertCreated();
+
+        $r = $this->form(self::TIPE, $this->bodyTipe(['nama' => 'avanza', 'merk' => 'TOYOTA', 'tahun' => 2019]))->assertStatus(422)->assertJsonPath('code', 'TIPE_SUDAH_ADA');
+        $this->assertSame('Tipe Avanza 2019 dengan merk Toyota sudah ada.', $r->json('message'));
+        $this->assertSame(1, TipeKendaraan::count());
+    }
+
+    public function test_tahun_tipe_wajib_bulat_dan_dalam_rentang(): void
+    {
+        $this->form(self::TIPE, $this->bodyTipe(['tahun' => 1989]))->assertStatus(422)->assertJsonValidationErrors('tahun');
+        $this->form(self::TIPE, $this->bodyTipe(['tahun' => now()->year + 2]))->assertStatus(422)->assertJsonValidationErrors('tahun');
+        $this->form(self::TIPE, $this->bodyTipe(['tahun' => '20.5']))->assertStatus(422)->assertJsonValidationErrors('tahun');
+        $this->form(self::TIPE, $this->bodyTipe(['tahun' => 'abc']))->assertStatus(422)->assertJsonValidationErrors('tahun');
+        $this->form(self::TIPE, array_diff_key($this->bodyTipe(), ['tahun' => 1]))->assertStatus(422)->assertJsonValidationErrors('tahun');
+        $this->assertSame(0, TipeKendaraan::count());
+
+        $this->form(self::TIPE, $this->bodyTipe(['nama' => 'Batas Bawah', 'tahun' => 1990]))->assertCreated();
+        $this->form(self::TIPE, $this->bodyTipe(['nama' => 'Batas Atas', 'tahun' => now()->year + 1]))->assertCreated();
+    }
+
+    public function test_unit_tidak_lagi_menerima_tahun_dan_menampilkan_tahun_tipenya(): void
+    {
+        $tipe = $this->buatTipe(0); // tahun 2022
+        $r = $this->form(self::UNIT, $this->bodyUnit($tipe->id_tipe, ['tahun' => 1800]))->assertCreated(); // dikirim, diabaikan (bahkan yang tak valid)
+        $r->assertJsonPath('data.tahun', 2022);
+        $id = $r->json('data.id');
+
+        $this->panggil('PUT', self::UNIT."/{$id}", $this->bodyUnit($tipe->id_tipe, ['tahun' => 2030]))->assertOk()->assertJsonPath('data.tahun', 2022);
+        $this->panggil('GET', self::UNIT)->assertOk()->assertJsonPath('data.0.tahun', 2022);
+        $this->assertFalse(Schema::hasColumn('kendaraan', 'tahun'));
+    }
+
     public function test_ubah_tipe_mengabaikan_tipe_sendiri_dan_menolak_milik_tipe_lain(): void
     {
         $a = $this->form(self::TIPE, $this->bodyTipe(['nama' => 'Avanza', 'merk' => 'Toyota']))->json('data.id');
         $b = $this->form(self::TIPE, $this->bodyTipe(['nama' => 'Xenia', 'merk' => 'Daihatsu']))->json('data.id');
 
         // Tanpa mengubah nama, atau hanya mengubah huruf besar kecil milik sendiri: bukan duplikat
-        $this->form(self::TIPE."/{$a}", $this->bodyTipe(['nama' => 'Avanza', 'merk' => 'Toyota', 'kursi' => 7]))->assertOk()->assertJsonPath('data.kursi', 7);
+        $this->form(self::TIPE."/{$a}", $this->bodyTipe(['nama' => 'Avanza', 'merk' => 'Toyota', 'tahun' => 2022, 'kursi' => 7]))->assertOk()->assertJsonPath('data.kursi', 7);
         $this->form(self::TIPE."/{$a}", $this->bodyTipe(['nama' => 'aVANZA', 'merk' => 'TOYOTA']))->assertOk()->assertJsonPath('data.nama', 'Avanza');
 
         // Menjadi kombinasi milik tipe lain: ditolak dan tidak berubah
         $r = $this->form(self::TIPE."/{$a}", $this->bodyTipe(['nama' => 'xenia', 'merk' => 'daihatsu']))->assertStatus(422)->assertJsonPath('code', 'TIPE_SUDAH_ADA');
-        $this->assertSame('Tipe Xenia dengan merk Daihatsu sudah ada.', $r->json('message'));
+        $this->assertSame('Tipe Xenia 2022 dengan merk Daihatsu sudah ada.', $r->json('message'));
         $this->assertSame(['Avanza', 'Toyota'], [TipeKendaraan::find($a)->nama, TipeKendaraan::find($a)->merk]);
         $this->assertSame(['Xenia', 'Daihatsu'], [TipeKendaraan::find($b)->nama, TipeKendaraan::find($b)->merk]);
     }
@@ -333,7 +379,7 @@ class AdminTipeUnitTest extends TestCase
     {
         // Seperti dua permintaan bersamaan: tipe sama muncul tepat sesudah pengecekan dan sebelum simpan
         TipeKendaraan::creating(function () {
-            DB::table('tipe_kendaraan')->insert(['nama' => 'Balap', 'merk' => 'Uji', 'kursi' => 5, 'bahan_bakar' => 'bensin', 'harga_sopir_per_hari' => 1]);
+            DB::table('tipe_kendaraan')->insert(['nama' => 'Balap', 'merk' => 'Uji', 'tahun' => 2022, 'kursi' => 5, 'bahan_bakar' => 'bensin', 'harga_sopir_per_hari' => 1]);
             TipeKendaraan::flushEventListeners();
         });
 
@@ -382,7 +428,7 @@ class AdminTipeUnitTest extends TestCase
         $path = TipeFoto::where('id_tipe', $id)->value('path_foto');
         Storage::disk('public')->assertExists($path);
 
-        $this->panggil('DELETE', self::TIPE."/{$id}")->assertNoContent();
+        $this->panggil('DELETE', self::TIPE."/{$id}")->assertOk()->assertJsonPath('status', 'berhasil');
 
         $this->assertNull(TipeKendaraan::find($id));
         $this->assertNotNull(TipeKendaraan::withTrashed()->find($id)->deleted_at);
@@ -420,26 +466,26 @@ class AdminTipeUnitTest extends TestCase
         // Persis seperti form Swagger: semua nilai berupa teks, detail diratakan detail[...]. PHP mengurai nama berkurung
         // siku menjadi larik (parse_str meniru langkah itu, karena tes memberi parameter langsung)
         parse_str(http_build_query([
-            'id_tipe' => (string) $tipe->id_tipe, 'plat_nomor' => 'N 9 ZZ', 'tahun' => '2023', 'warna' => 'Hitam', 'transmisi' => 'matic', 'km_terakhir' => '12000',
+            'id_tipe' => (string) $tipe->id_tipe, 'plat_nomor' => 'N 9 ZZ', 'warna' => 'Hitam', 'transmisi' => 'matic', 'km_terakhir' => '12000',
             'detail[nama_pemilik]' => 'PT Uji', 'detail[status_kepemilikan]' => 'titipan', 'detail[no_rangka]' => 'MH9', 'detail[no_mesin]' => 'L9',
             'detail[no_bpkb]' => 'BPKB-9', 'detail[masa_berlaku_stnk]' => '2028-01-31', 'detail[catatan]' => 'Form',
         ]), $isi);
         $this->assertSame('PT Uji', $isi['detail']['nama_pemilik']);
         $r = $this->form(self::UNIT, $isi)->assertCreated();
-        $r->assertJsonPath('data.tahun', 2023)->assertJsonPath('data.km_terakhir', 12000)->assertJsonPath('data.detail.status_kepemilikan', 'titipan')
+        $r->assertJsonPath('data.tahun', 2022)->assertJsonPath('data.km_terakhir', 12000)->assertJsonPath('data.detail.status_kepemilikan', 'titipan')
             ->assertJsonPath('data.detail.masa_berlaku_stnk', '2028-01-31')->assertJsonPath('data.detail.catatan', 'Form');
 
         // Kolom opsional dibiarkan kosong (teks kosong): km 0, kepemilikan bawaan, tanggal dan teks kosong
         $r = $this->form(self::UNIT, [
-            'id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 8 ZZ', 'tahun' => '2023', 'warna' => 'Putih', 'transmisi' => 'manual', 'km_terakhir' => '',
+            'id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 8 ZZ', 'warna' => 'Putih', 'transmisi' => 'manual', 'km_terakhir' => '',
             'detail' => ['nama_pemilik' => '', 'status_kepemilikan' => '', 'no_rangka' => 'MH8', 'no_mesin' => 'L8', 'no_bpkb' => '', 'masa_berlaku_stnk' => '', 'catatan' => ''],
         ])->assertCreated();
         $r->assertJsonPath('data.km_terakhir', 0)->assertJsonPath('data.detail.status_kepemilikan', 'milik_perusahaan')->assertJsonPath('data.detail.masa_berlaku_stnk', null)
             ->assertJsonPath('data.detail.nama_pemilik', null);
 
         // Validasi tetap sama pada nilai teks
-        $this->form(self::UNIT, ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 7 ZZ', 'tahun' => 'abc', 'warna' => 'Putih', 'transmisi' => 'manual',
-            'detail' => ['masa_berlaku_stnk' => '31/01/2028']])->assertStatus(422)->assertJsonValidationErrors(['tahun', 'detail.masa_berlaku_stnk']);
+        $this->form(self::UNIT, ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 7 ZZ', 'warna' => 'Putih', 'transmisi' => 'manual',
+            'detail' => ['masa_berlaku_stnk' => '31/01/2028']])->assertStatus(422)->assertJsonValidationErrors('detail.masa_berlaku_stnk');
         $this->assertSame(2, Kendaraan::count());
     }
 
@@ -473,10 +519,10 @@ class AdminTipeUnitTest extends TestCase
     {
         $tipe = $this->buatTipe(0);
         foreach (['N 1 AB', 'N 2 AB', 'N 3 AB'] as $i => $plat) {
-            $this->form(self::UNIT, ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => $plat, 'tahun' => 2022, 'warna' => 'Putih', 'transmisi' => 'manual',
+            $this->form(self::UNIT, ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => $plat, 'warna' => 'Putih', 'transmisi' => 'manual',
                 'detail' => ['no_rangka' => "MH{$i}", 'no_mesin' => "EN{$i}", 'no_bpkb' => '']])->assertCreated();
         }
-        $this->form(self::UNIT, ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 4 AB', 'tahun' => 2022, 'warna' => 'Putih', 'transmisi' => 'manual',
+        $this->form(self::UNIT, ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 4 AB', 'warna' => 'Putih', 'transmisi' => 'manual',
             'detail' => ['no_rangka' => 'MH4', 'no_mesin' => 'EN4']])->assertCreated();
         $this->assertSame(4, Kendaraan::count());
         $this->assertSame(0, DetailKendaraan::whereNotNull('no_bpkb')->count());
@@ -485,7 +531,7 @@ class AdminTipeUnitTest extends TestCase
     public function test_no_rangka_dan_no_mesin_wajib_saat_tambah_dan_ubah_dengan_pesan_per_kolom(): void
     {
         $tipe = $this->buatTipe(0);
-        $dasar = ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 1 AB', 'tahun' => 2022, 'warna' => 'Putih', 'transmisi' => 'manual'];
+        $dasar = ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 1 AB', 'warna' => 'Putih', 'transmisi' => 'manual'];
 
         // Tidak dikirim sama sekali, kosong, atau hanya spasi: ditolak dengan pesan per kolom
         foreach ([[], ['detail' => ['no_rangka' => '', 'no_mesin' => '   ']], ['detail' => ['no_bpkb' => 'B1']]] as $detail) {
@@ -603,9 +649,8 @@ class AdminTipeUnitTest extends TestCase
 
         $this->form(self::UNIT, $this->bodyUnit($tipe->id_tipe))->assertStatus(422)
             ->assertJsonValidationErrors('plat_nomor')->assertJsonPath('errors.plat_nomor.0', 'Plat nomor sudah dipakai unit lain.');
-        $this->form(self::UNIT, [])->assertStatus(422)->assertJsonValidationErrors(['id_tipe', 'plat_nomor', 'tahun', 'warna', 'transmisi', 'detail.no_rangka', 'detail.no_mesin']);
+        $this->form(self::UNIT, [])->assertStatus(422)->assertJsonValidationErrors(['id_tipe', 'plat_nomor', 'warna', 'transmisi', 'detail.no_rangka', 'detail.no_mesin']);
         $this->form(self::UNIT, $this->bodyUnit(9999, ['plat_nomor' => 'N 3 AB']))->assertStatus(422)->assertJsonValidationErrors('id_tipe');
-        $this->form(self::UNIT, $this->bodyUnit($tipe->id_tipe, ['plat_nomor' => 'N 3 AB', 'tahun' => 1800]))->assertStatus(422)->assertJsonValidationErrors('tahun');
         $this->form(self::UNIT, $this->bodyUnit($tipe->id_tipe, ['plat_nomor' => 'N 3 AB', 'transmisi' => 'cvt']))->assertStatus(422)->assertJsonValidationErrors('transmisi');
         $d = $this->bodyUnit($tipe->id_tipe, ['plat_nomor' => 'N 3 AB']);
         $d['detail']['status_kepemilikan'] = 'leasing'; // tidak ada opsi leasing
@@ -697,9 +742,9 @@ class AdminTipeUnitTest extends TestCase
 
         // Riwayat pesanan atau servis tidak lagi menghalangi
         $this->buatPesanan($budi, $t, ['status' => 'selesai', 'id_kendaraan' => $unit[0]->id_kendaraan]);
-        $this->panggil('DELETE', self::UNIT."/{$unit[0]->id_kendaraan}")->assertNoContent();
+        $this->panggil('DELETE', self::UNIT."/{$unit[0]->id_kendaraan}")->assertOk()->assertJsonPath('status', 'berhasil');
         Perawatan::create(['id_kendaraan' => $unit[1]->id_kendaraan, 'jenis_servis' => 'Servis', 'tingkat_servis' => 'ringan', 'tgl_perawatan' => now()->toDateString(), 'status' => 'selesai']);
-        $this->panggil('DELETE', self::UNIT."/{$unit[1]->id_kendaraan}")->assertNoContent();
+        $this->panggil('DELETE', self::UNIT."/{$unit[1]->id_kendaraan}")->assertOk()->assertJsonPath('status', 'berhasil');
 
         // Sedang disewa (pesanan berjalan) dan dalam servis tetap ditolak
         $this->buatPesanan($budi, $t, ['status' => 'berjalan', 'id_kendaraan' => $unit[2]->id_kendaraan]);
@@ -709,7 +754,7 @@ class AdminTipeUnitTest extends TestCase
         $this->assertNotNull(Kendaraan::find($unit[2]->id_kendaraan));
         $this->assertNotNull(Kendaraan::find($unit[3]->id_kendaraan));
 
-        $this->panggil('DELETE', self::UNIT."/{$unit[4]->id_kendaraan}")->assertNoContent();
+        $this->panggil('DELETE', self::UNIT."/{$unit[4]->id_kendaraan}")->assertOk()->assertJsonPath('status', 'berhasil');
         $this->assertNull(Kendaraan::find($unit[4]->id_kendaraan));
         $this->assertNotNull(Kendaraan::withTrashed()->find($unit[4]->id_kendaraan)->deleted_at);
         $this->panggil('DELETE', self::UNIT."/{$unit[4]->id_kendaraan}")->assertNotFound();
@@ -725,7 +770,7 @@ class AdminTipeUnitTest extends TestCase
         $this->panggil('DELETE', self::UNIT."/{$unit->id_kendaraan}")->assertStatus(409)->assertJsonPath('code', 'PESANAN_TERDAMPAK');
         $this->assertNotNull(Kendaraan::find($unit->id_kendaraan));
 
-        $this->panggil('DELETE', self::UNIT."/{$unit->id_kendaraan}?konfirmasi=true")->assertNoContent();
+        $this->panggil('DELETE', self::UNIT."/{$unit->id_kendaraan}?konfirmasi=true")->assertOk()->assertJsonPath('status', 'berhasil');
         $this->assertNull(Kendaraan::find($unit->id_kendaraan));
     }
 

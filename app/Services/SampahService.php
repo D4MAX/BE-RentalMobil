@@ -62,11 +62,11 @@ class SampahService
         return [
             'hari_sampah' => self::hariSampah(),
             'tipe' => $tipe->map(fn ($t) => [
-                'id' => $t->id_tipe, 'nama' => $t->nama, 'merk' => $t->merk, 'kursi' => $t->kursi, 'bahan_bakar' => $t->bahan_bakar,
+                'id' => $t->id_tipe, 'nama' => $t->nama, 'merk' => $t->merk, 'tahun' => $t->tahun, 'kursi' => $t->kursi, 'bahan_bakar' => $t->bahan_bakar,
                 'jumlah_foto' => $t->foto_count, 'jumlah_unit_di_sampah' => (int) ($unitDiSampah[$t->id_tipe] ?? 0),
             ] + self::infoSampah($t->deleted_at))->values()->all(),
             'unit' => $unit->map(fn ($u) => [
-                'id' => $u->id_kendaraan, 'plat_nomor' => $u->plat_nomor, 'tahun' => $u->tahun, 'warna' => $u->warna, 'transmisi' => $u->transmisi,
+                'id' => $u->id_kendaraan, 'plat_nomor' => $u->plat_nomor, 'tahun' => $u->tipe?->tahun, 'warna' => $u->warna, 'transmisi' => $u->transmisi,
                 'tipe' => $u->tipe ? ['id' => $u->tipe->id_tipe, 'nama' => $u->tipe->nama, 'terhapus' => $u->tipe->trashed()] : null,
                 'punya_riwayat' => $riwayat[$u->id_kendaraan] ?? false,
             ] + self::infoSampah($u->deleted_at, ! ($riwayat[$u->id_kendaraan] ?? false)))->values()->all(),
@@ -122,7 +122,7 @@ class SampahService
                 $akan = Kendaraan::onlyTrashed()->where('id_tipe', $id)->count();
                 throw new ApiException(
                     "Hapus permanen tipe {$tipe->nama} tidak bisa dibatalkan. Kirim ulang dengan konfirmasi=true.", 'KONFIRMASI_DIPERLUKAN', 409,
-                    ['detail' => ['jenis' => 'tipe', 'id' => $id, 'nama' => $tipe->nama, 'merk' => $tipe->merk, 'unit_ikut_dihapus' => $akan, 'foto_dihapus' => TipeFoto::where('id_tipe', $id)->count()]],
+                    ['detail' => ['jenis' => 'tipe', 'id' => $id, 'nama' => $tipe->nama, 'merk' => $tipe->merk, 'tahun' => $tipe->tahun, 'unit_ikut_dihapus' => $akan, 'foto_dihapus' => TipeFoto::where('id_tipe', $id)->count()]],
                 );
             }
 
@@ -205,14 +205,14 @@ class SampahService
 
     private function tipeDiSampah(int $id): TipeKendaraan
     {
-        $tipe = TipeKendaraan::withTrashed()->lockForUpdate()->find($id) ?? throw $this->tidakDitemukan('Tipe');
+        $tipe = TipeKendaraan::withTrashed()->lockForUpdate()->find($id) ?? throw ApiException::tidakDitemukan('Tipe');
 
         return $tipe->trashed() ? $tipe : throw new ApiException('Tipe ini masih aktif, tidak ada di tempat sampah', 'TIDAK_DI_SAMPAH', 409);
     }
 
     private function unitDiSampah(int $id): Kendaraan
     {
-        $unit = Kendaraan::withTrashed()->lockForUpdate()->find($id) ?? throw $this->tidakDitemukan('Unit');
+        $unit = Kendaraan::withTrashed()->lockForUpdate()->find($id) ?? throw ApiException::tidakDitemukan('Unit');
 
         return $unit->trashed() ? $unit : throw new ApiException('Unit ini masih aktif, tidak ada di tempat sampah', 'TIDAK_DI_SAMPAH', 409);
     }
@@ -288,10 +288,5 @@ class SampahService
         } catch (Throwable $e) {
             report($e);
         }
-    }
-
-    private function tidakDitemukan(string $apa): ApiException
-    {
-        return new ApiException("{$apa} tidak ditemukan", 'TIDAK_DITEMUKAN', 404);
     }
 }

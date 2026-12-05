@@ -15,6 +15,7 @@ class TipeKatalogResource extends JsonResource
             'id' => $this->id_tipe,
             'nama' => $this->nama,
             'merk' => $this->merk,
+            'tahun' => $this->tahun,
             'kursi' => $this->kursi,
             'bahan_bakar' => $this->bahan_bakar,
             'tarif' => [

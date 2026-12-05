@@ -30,4 +30,23 @@ class KatalogRequest extends ApiRequest
             'transmisi' => ['nullable', 'in:manual,matic'],
         ];
     }
+
+    public function messages(): array
+    {
+        $maks = config('rental.maks_hari_ke_depan');
+
+        return [
+            'tgl_mulai.required' => 'Tanggal mulai wajib diisi',
+            'tgl_mulai.date_format' => 'Format tanggal mulai harus YYYY-MM-DD',
+            'tgl_mulai.after_or_equal' => 'Tanggal mulai paling cepat besok',
+            'tgl_mulai.before_or_equal' => "Tanggal mulai paling lambat {$maks} hari dari sekarang",
+            'durasi.required' => 'Durasi sewa wajib diisi',
+            'durasi.integer' => 'Durasi sewa harus berupa bilangan bulat',
+            'durasi.min' => 'Durasi sewa minimal 1 hari',
+            'durasi.max' => 'Durasi sewa maksimal '.config('rental.maks_durasi').' hari',
+            'kursi.integer' => 'Jumlah kursi harus berupa bilangan bulat',
+            'kursi.min' => 'Jumlah kursi minimal 1',
+            'transmisi.in' => 'Transmisi harus manual atau matic',
+        ];
+    }
 }

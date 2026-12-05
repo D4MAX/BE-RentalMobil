@@ -38,7 +38,7 @@ class KendaraanAdminService
         $foto = $t->foto->map(fn ($f) => ['id' => $f->id_foto, 'url' => Storage::disk('public')->url($f->path_foto)])->values()->all();
 
         return [
-            'id' => $t->id_tipe, 'nama' => $t->nama, 'merk' => $t->merk, 'kursi' => $t->kursi, 'bahan_bakar' => $t->bahan_bakar,
+            'id' => $t->id_tipe, 'nama' => $t->nama, 'merk' => $t->merk, 'tahun' => $t->tahun, 'kursi' => $t->kursi, 'bahan_bakar' => $t->bahan_bakar,
             'harga_sopir_per_hari' => $t->harga_sopir_per_hari,
             'harga_lepas_kunci_manual' => $t->harga_lepas_kunci_manual,
             'harga_lepas_kunci_matic' => $t->harga_lepas_kunci_matic,
@@ -54,7 +54,7 @@ class KendaraanAdminService
 
         try {
             $tipe = DB::transaction(function () use ($admin, $d, $foto, &$tersimpan) {
-                $this->periksaTipeUnik($d['nama'], $d['merk'], null);
+                $this->periksaTipeUnik($d['nama'], $d['merk'], (int) $d['tahun'], null);
                 $tipe = TipeKendaraan::create($this->kolomTipe($d));
                 $this->simpanFoto($tipe, $foto, $tersimpan);
                 LogAktivitas::catat("Tipe ditambah: {$tipe->nama}", $admin, 'tipe_kendaraan', $tipe->id_tipe);
@@ -70,39 +70,41 @@ class KendaraanAdminService
         return $tipe->load('foto');
     }
 
-    /** Nama dan merk unik tanpa peka huruf besar kecil dan tanpa spasi di tepi; tipe itu sendiri diabaikan saat ubah. */
-    private function periksaTipeUnik(string $nama, string $merk, ?int $idSendiri): void
+    /** Nama, merk, dan tahun unik; nama dan merk tanpa peka huruf besar kecil dan tanpa spasi di tepi; tipe itu sendiri diabaikan saat ubah. */
+    private function periksaTipeUnik(string $nama, string $merk, int $tahun, ?int $idSendiri): void
     {
         $ada = TipeKendaraan::query()
             ->whereRaw('LOWER(TRIM(nama)) = ?', [mb_strtolower(trim($nama))])
             ->whereRaw('LOWER(TRIM(merk)) = ?', [mb_strtolower(trim($merk))])
+            ->where('tahun', $tahun)
             ->when($idSendiri, fn ($q) => $q->where('id_tipe', '!=', $idSendiri))
             ->exists();
 
         if ($ada) {
-            throw $this->tipeSudahAda($nama, $merk);
+            throw $this->tipeSudahAda($nama, $merk, $tahun);
         }
 
         // Bentrok dengan tipe di tempat sampah: indeks unik database tetap menahan barisnya, jadi pilihan ada pada admin
         $sampah = TipeKendaraan::onlyTrashed()
             ->whereRaw('LOWER(TRIM(nama)) = ?', [mb_strtolower(trim($nama))])
             ->whereRaw('LOWER(TRIM(merk)) = ?', [mb_strtolower(trim($merk))])
+            ->where('tahun', $tahun)
             ->orderBy('id_tipe')->first();
 
         if ($sampah) {
-            $pesan = "Tipe {$sampah->nama} dengan merk {$sampah->merk} ada di tempat sampah. Pulihkan tipe itu, atau hapus permanen dulu lalu buat ulang.";
+            $pesan = "Tipe {$sampah->nama} {$sampah->tahun} dengan merk {$sampah->merk} ada di tempat sampah. Pulihkan tipe itu, atau hapus permanen dulu lalu buat ulang.";
 
             throw new ApiException($pesan, 'TIPE_ADA_DI_SAMPAH', 422, [
                 'errors' => ['nama' => [$pesan]],
-                'detail' => ['jenis' => 'tipe', 'id' => $sampah->id_tipe, 'nama' => $sampah->nama, 'merk' => $sampah->merk, 'kolom_bentrok' => ['nama', 'merk']]
+                'detail' => ['jenis' => 'tipe', 'id' => $sampah->id_tipe, 'nama' => $sampah->nama, 'merk' => $sampah->merk, 'tahun' => $sampah->tahun, 'kolom_bentrok' => ['nama', 'merk', 'tahun']]
                     + SampahService::infoSampah($sampah->deleted_at),
             ]);
         }
     }
 
-    private function tipeSudahAda(string $nama, string $merk): ApiException
+    private function tipeSudahAda(string $nama, string $merk, int $tahun): ApiException
     {
-        $pesan = "Tipe {$nama} dengan merk {$merk} sudah ada.";
+        $pesan = "Tipe {$nama} {$tahun} dengan merk {$merk} sudah ada.";
 
         return new ApiException($pesan, 'TIPE_SUDAH_ADA', 422, ['errors' => ['nama' => [$pesan]]]);
     }
@@ -110,8 +112,8 @@ class KendaraanAdminService
     /** Jaring pengaman balapan dua permintaan bersamaan: indeks unik database menolak, jawabannya tetap TIPE_SUDAH_ADA. */
     private function ubahIndeksTipeJadi422(Throwable $e, array $d): Throwable
     {
-        if ($e instanceof QueryException && $e->getCode() === '23000' && str_contains($e->getMessage(), 'tipe_kendaraan_nama_merk_unique')) {
-            return $this->tipeSudahAda($d['nama'], $d['merk']);
+        if ($e instanceof QueryException && $e->getCode() === '23000' && str_contains($e->getMessage(), 'tipe_kendaraan_nama_merk_tahun_unique')) {
+            return $this->tipeSudahAda($d['nama'], $d['merk'], (int) $d['tahun']);
         }
 
         return $e;
@@ -130,8 +132,8 @@ class KendaraanAdminService
 
         try {
             $tipe = DB::transaction(function () use ($admin, $id, $d, $foto, &$tersimpan) {
-                $tipe = TipeKendaraan::query()->lockForUpdate()->find($id) ?? throw $this->tidakDitemukan('Tipe');
-                $this->periksaTipeUnik($d['nama'], $d['merk'], $id);
+                $tipe = TipeKendaraan::query()->lockForUpdate()->find($id) ?? throw ApiException::tidakDitemukan('Tipe');
+                $this->periksaTipeUnik($d['nama'], $d['merk'], (int) $d['tahun'], $id);
                 $tipe->update($this->kolomTipe($d));
 
                 if ($foto) {
@@ -163,7 +165,7 @@ class KendaraanAdminService
     public function hapusFoto(Akun $admin, int $id, int $idFoto): TipeKendaraan
     {
         [$tipe, $path] = DB::transaction(function () use ($admin, $id, $idFoto) {
-            $tipe = TipeKendaraan::query()->lockForUpdate()->find($id) ?? throw $this->tidakDitemukan('Tipe');
+            $tipe = TipeKendaraan::query()->lockForUpdate()->find($id) ?? throw ApiException::tidakDitemukan('Tipe');
             $foto = TipeFoto::where('id_tipe', $id)->where('id_foto', $idFoto)->first()
                 ?? throw new ApiException('Foto tidak ditemukan pada tipe ini', 'TIDAK_DITEMUKAN', 404);
             $foto->delete();
@@ -184,7 +186,7 @@ class KendaraanAdminService
     public function hapusTipe(Akun $admin, int $id): void
     {
         DB::transaction(function () use ($admin, $id) {
-            $tipe = TipeKendaraan::query()->lockForUpdate()->find($id) ?? throw $this->tidakDitemukan('Tipe');
+            $tipe = TipeKendaraan::query()->lockForUpdate()->find($id) ?? throw ApiException::tidakDitemukan('Tipe');
 
             if (Kendaraan::where('id_tipe', $id)->exists() || Pemesanan::where('id_tipe', $id)->exists()) {
                 throw new ApiException('Hapus unit tipe ini lebih dulu', 'TIPE_MASIH_DIPAKAI');
@@ -198,7 +200,7 @@ class KendaraanAdminService
     private function kolomTipe(array $d): array
     {
         return array_intersect_key($d, array_flip([
-            'nama', 'merk', 'kursi', 'bahan_bakar', 'harga_sopir_per_hari', 'harga_lepas_kunci_manual', 'harga_lepas_kunci_matic',
+            'nama', 'merk', 'tahun', 'kursi', 'bahan_bakar', 'harga_sopir_per_hari', 'harga_lepas_kunci_manual', 'harga_lepas_kunci_matic',
         ]));
     }
 
@@ -217,11 +219,11 @@ class KendaraanAdminService
     public function bentukUnit(Kendaraan $u, ?bool $disewa = null): array
     {
         $d = $u->detail;
-        $disewa ??= Pemesanan::where('id_kendaraan', $u->id_kendaraan)->where('status', 'berjalan')->exists();
+        $disewa ??= $u->sedangDisewa();
 
         return [
             'id' => $u->id_kendaraan, 'id_tipe' => $u->id_tipe, 'tipe' => $u->tipe ? ['id' => $u->tipe->id_tipe, 'nama' => $u->tipe->nama] : null,
-            'plat_nomor' => $u->plat_nomor, 'tahun' => $u->tahun, 'warna' => $u->warna, 'transmisi' => $u->transmisi,
+            'plat_nomor' => $u->plat_nomor, 'tahun' => $u->tipe?->tahun, 'warna' => $u->warna, 'transmisi' => $u->transmisi,
             'km_terakhir' => $u->km_terakhir, 'status' => $u->status,
             // Disewa tidak disimpan di kolom status: dihitung dari pesanan berjalan yang memakai unit ini
             'sedang_disewa' => $disewa,
@@ -233,6 +235,18 @@ class KendaraanAdminService
                 'masa_berlaku_stnk' => $d?->masa_berlaku_stnk?->toDateString() ?? null, 'catatan' => $d?->catatan,
             ],
         ];
+    }
+
+    /**
+     * Kunci unit lalu tipenya, urutan ini wajib sama di semua aksi unit (pemesanan baru hanya mengunci tipe, serah terima
+     * mengunci pesanan lalu unit). Dipakai juga ServisService. 404 bila unit tidak ada.
+     */
+    public function kunciUnit(int $id): Kendaraan
+    {
+        $unit = Kendaraan::query()->lockForUpdate()->find($id) ?? throw ApiException::tidakDitemukan('Unit');
+        TipeKendaraan::query()->lockForUpdate()->find($unit->id_tipe);
+
+        return $unit;
     }
 
     /**
@@ -272,8 +286,7 @@ class KendaraanAdminService
     public function ubahUnit(Akun $admin, int $id, array $d): Kendaraan
     {
         return $this->ubahBentrokJadi422(fn () => DB::transaction(function () use ($admin, $id, $d) {
-            $unit = Kendaraan::query()->lockForUpdate()->find($id) ?? throw $this->tidakDitemukan('Unit');
-            TipeKendaraan::query()->lockForUpdate()->find($unit->id_tipe);
+            $unit = $this->kunciUnit($id);
             $this->periksaBentrokSampahUnit($d, $id);
 
             // Memindahkan unit ke tipe lain mengubah kapasitas dua tipe dan riwayat pesanan: hanya unit tanpa pesanan
@@ -296,10 +309,9 @@ class KendaraanAdminService
     public function hapusUnit(Akun $admin, int $id, bool $konfirmasi): void
     {
         DB::transaction(function () use ($admin, $id, $konfirmasi) {
-            $unit = Kendaraan::query()->lockForUpdate()->find($id) ?? throw $this->tidakDitemukan('Unit');
-            TipeKendaraan::query()->lockForUpdate()->find($unit->id_tipe);
+            $unit = $this->kunciUnit($id);
 
-            if (Pemesanan::where('id_kendaraan', $id)->where('status', 'berjalan')->exists()) {
+            if ($unit->sedangDisewa()) {
                 throw new ApiException('Unit sedang disewa, tidak bisa dihapus', 'UNIT_SEDANG_DISEWA');
             }
             if ($unit->status === 'dalam_perawatan' || Perawatan::where('id_kendaraan', $id)->where('status', 'berlangsung')->exists()) {
@@ -323,10 +335,9 @@ class KendaraanAdminService
     public function ubahStatusUnit(Akun $admin, int $id, string $status, bool $konfirmasi): array
     {
         return DB::transaction(function () use ($admin, $id, $status, $konfirmasi) {
-            $unit = Kendaraan::query()->lockForUpdate()->find($id) ?? throw $this->tidakDitemukan('Unit');
-            TipeKendaraan::query()->lockForUpdate()->find($unit->id_tipe);
+            $unit = $this->kunciUnit($id);
 
-            if (Pemesanan::where('id_kendaraan', $id)->where('status', 'berjalan')->exists()) {
+            if ($unit->sedangDisewa()) {
                 throw new ApiException('Unit sedang disewa, status tidak bisa diubah', 'UNIT_SEDANG_DISEWA');
             }
             if ($unit->status === 'dalam_perawatan') {
@@ -425,16 +436,11 @@ class KendaraanAdminService
 
     private function kolomUnit(array $d): array
     {
-        $kolom = array_intersect_key($d, array_flip(['id_tipe', 'plat_nomor', 'tahun', 'warna', 'transmisi', 'km_terakhir']));
+        $kolom = array_intersect_key($d, array_flip(['id_tipe', 'plat_nomor', 'warna', 'transmisi', 'km_terakhir']));
         if (($kolom['km_terakhir'] ?? null) === null) {
             unset($kolom['km_terakhir']); // kosong: pakai bawaan (0) saat tambah, biarkan nilai lama saat ubah
         }
 
         return $kolom;
-    }
-
-    private function tidakDitemukan(string $apa): ApiException
-    {
-        return new ApiException("{$apa} tidak ditemukan", 'TIDAK_DITEMUKAN', 404);
     }
 }

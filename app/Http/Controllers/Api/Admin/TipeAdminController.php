@@ -22,7 +22,7 @@ class TipeAdminController extends Controller
 
     public function index(): JsonResponse
     {
-        $tipe = TipeKendaraan::query()->withCount('kendaraan')->with('foto')->orderBy('nama')->get();
+        $tipe = TipeKendaraan::query()->withCount('kendaraan')->with('foto')->orderBy('nama')->orderBy('tahun')->get();
 
         return response()->json(['data' => $tipe->map(fn ($t) => $this->kendaraan->bentukTipe($t))->values()->all()]);
     }
@@ -30,7 +30,7 @@ class TipeAdminController extends Controller
     public function show(int $id): JsonResponse
     {
         $t = TipeKendaraan::query()->withCount('kendaraan')->with('foto')->find($id)
-            ?? throw new ApiException('Tipe tidak ditemukan', 'TIDAK_DITEMUKAN', 404);
+            ?? throw ApiException::tidakDitemukan('Tipe');
 
         return response()->json(['data' => $this->kendaraan->bentukTipe($t)]);
     }
@@ -62,7 +62,7 @@ class TipeAdminController extends Controller
     {
         $this->kendaraan->hapusTipe($request->user(), $id);
 
-        return response()->noContent();
+        return response()->json(['message' => 'Tipe kendaraan berhasil dihapus']);
     }
 
     private function validasi(Request $request): array
@@ -77,6 +77,7 @@ class TipeAdminController extends Controller
         $d = $request->validate([
             'nama' => ['required', 'string', 'max:100'],
             'merk' => ['required', 'string', 'max:100'],
+            'tahun' => ['required', 'integer', 'between:1990,'.(now()->year + 1)],
             'kursi' => ['required', 'integer', 'min:1', 'max:60'],
             'bahan_bakar' => ['required', 'in:bensin,diesel'],
             'harga_sopir_per_hari' => ['nullable', 'integer', 'min:1'],
