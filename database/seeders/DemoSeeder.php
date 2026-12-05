@@ -11,14 +11,16 @@ class DemoSeeder extends Seeder
 {
     public function run(): void
     {
+        // Avanza 2019 dan Avanza 2024: nama dan merk sama, tahun beda (tipe terpisah dengan tarif berbeda)
         $tipe = [
-            ['Brio', 'Honda', 5, 'bensin', 650000, 300000, 350000, [['N 1234 AB', 2023, 'Putih', 'matic'], ['N 1235 AB', 2022, 'Merah', 'manual']]],
-            ['Avanza', 'Toyota', 7, 'bensin', 750000, 350000, 400000, [['N 2345 CD', 2022, 'Hitam', 'manual'], ['N 2346 CD', 2023, 'Silver', 'matic']]],
-            ['Xenia', 'Daihatsu', 7, 'bensin', 700000, 330000, 380000, [['N 3456 EF', 2021, 'Silver', 'manual']]],
+            ['Brio', 'Honda', 2023, 5, 'bensin', 650000, 300000, 350000, [['N 1234 AB', 'Putih', 'matic'], ['N 1235 AB', 'Merah', 'manual']]],
+            ['Avanza', 'Toyota', 2019, 7, 'bensin', 600000, 280000, 330000, [['N 2346 CD', 'Silver', 'matic']]],
+            ['Avanza', 'Toyota', 2024, 7, 'bensin', 750000, 350000, 400000, [['N 2345 CD', 'Hitam', 'manual']]],
+            ['Xenia', 'Daihatsu', 2021, 7, 'bensin', 700000, 330000, 380000, [['N 3456 EF', 'Silver', 'manual']]],
         ];
 
-        foreach ($tipe as [$nama, $merk, $kursi, $bbm, $sopir, $manual, $matic, $unit]) {
-            $t = TipeKendaraan::withTrashed()->firstOrCreate(['nama' => $nama, 'merk' => $merk], [
+        foreach ($tipe as [$nama, $merk, $tahun, $kursi, $bbm, $sopir, $manual, $matic, $unit]) {
+            $t = TipeKendaraan::withTrashed()->firstOrCreate(['nama' => $nama, 'merk' => $merk, 'tahun' => $tahun], [
                 'kursi' => $kursi, 'bahan_bakar' => $bbm,
                 'harga_sopir_per_hari' => $sopir,
                 'harga_lepas_kunci_manual' => $manual,
@@ -26,9 +28,9 @@ class DemoSeeder extends Seeder
             ]);
             $t->trashed() && $t->restore(); // data demo yang sempat masuk tempat sampah dikembalikan, bukan diduplikasi
 
-            foreach ($unit as [$plat, $tahun, $warna, $transmisi]) {
+            foreach ($unit as [$plat, $warna, $transmisi]) {
                 $k = Kendaraan::withTrashed()->firstOrCreate(['plat_nomor' => $plat], [
-                    'id_tipe' => $t->id_tipe, 'tahun' => $tahun, 'warna' => $warna,
+                    'id_tipe' => $t->id_tipe, 'warna' => $warna,
                     'transmisi' => $transmisi, 'km_terakhir' => 10000, 'status' => 'tersedia',
                 ]);
                 $k->trashed() && $k->restore();

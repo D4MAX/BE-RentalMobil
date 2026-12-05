@@ -38,7 +38,7 @@ class AdminPemesananService
     // ---------------------------------------------------------------- unit tersedia
 
     /** Unit tipe yang sama, berstatus tersedia, dan tidak sedang disewa (tidak ada pesanan berjalan yang memakainya). */
-    public function unitBebas(int $idTipe)
+    private function unitBebas(int $idTipe)
     {
         return Kendaraan::query()
             ->where('id_tipe', $idTipe)->where('status', 'tersedia')
@@ -49,7 +49,7 @@ class AdminPemesananService
 
     public function unitTersedia(int $id): array
     {
-        $pemesanan = Pemesanan::query()->find($id) ?? throw $this->tidakDitemukan();
+        $pemesanan = Pemesanan::query()->find($id) ?? throw ApiException::tidakDitemukan('Pesanan');
         if ($pemesanan->status !== 'dikonfirmasi') {
             throw new ApiException('Hanya pesanan dikonfirmasi yang bisa diserahkan', 'STATUS_TIDAK_VALID');
         }
@@ -85,7 +85,7 @@ class AdminPemesananService
                 if (! $unit || (int) $unit->id_tipe !== (int) $pemesanan->id_tipe) {
                     throw ValidationException::withMessages(['id_kendaraan' => ['Unit bukan dari tipe yang dipesan']]);
                 }
-                $disewa = Pemesanan::where('id_kendaraan', $unit->id_kendaraan)->where('status', 'berjalan')->exists();
+                $disewa = $unit->sedangDisewa();
                 if ($unit->status !== 'tersedia' || $disewa) {
                     throw new ApiException('Unit yang dipilih sudah tidak bebas', 'UNIT_SUDAH_DIPAKAI');
                 }
@@ -148,7 +148,7 @@ class AdminPemesananService
     public function ringkasan(Pemesanan $p, array $d): array
     {
         $sopir = $p->jenis_sewa === 'dengan_sopir';
-        $tarifPerHari = intdiv((int) $p->total_biaya, max(1, $p->durasi));
+        $tarifPerHari = $p->tarifPerHari();
 
         // Selisih tanggal kalender: sampai 23.59 tanggal kembali tidak terlambat
         $rencana = CarbonImmutable::parse($p->tgl_kembali->toDateString())->startOfDay();
@@ -175,7 +175,7 @@ class AdminPemesananService
 
     public function previewPengembalian(int $id, array $d): array
     {
-        $p = Pemesanan::query()->with('serahTerima')->find($id) ?? throw $this->tidakDitemukan();
+        $p = Pemesanan::query()->with('serahTerima')->find($id) ?? throw ApiException::tidakDitemukan('Pesanan');
         $this->periksaPengembalian($p, $d);
 
         return ['ringkasan' => $this->ringkasan($p, $d)];
@@ -202,7 +202,7 @@ class AdminPemesananService
                 $pengembalian = Pengembalian::create([
                     'id_pemesanan' => $id,
                     'tgl_kembali' => $d['tgl_kembali'], 'jam_kembali' => $d['jam_kembali'],
-                    'tarif_denda_per_hari' => intdiv((int) $p->total_biaya, max(1, $p->durasi)),
+                    'tarif_denda_per_hari' => $p->tarifPerHari(),
                     'hari_terlambat' => $ringkasan['hari_terlambat'], 'denda_keterlambatan' => $ringkasan['denda_keterlambatan'],
                     'odometer_akhir' => $d['odometer_akhir'] ?? null, 'bbm_akhir' => $d['bbm_akhir'] ?? null,
                     'biaya_kekurangan_bbm' => $ringkasan['kekurangan_bbm'], 'kebersihan' => $d['kebersihan'] ?? null,
@@ -359,7 +359,7 @@ class AdminPemesananService
     {
         return DB::transaction(function () use ($admin, $id, $idPembayaran) {
             $this->kunciPesanan($id);
-            $menunggu = Pembayaran::query()->where('id_pemesanan', $id)->where('jenis', 'sewa')->where('status', 'lunas')
+            $menunggu = Pembayaran::query()->where('id_pemesanan', $id)->sewaLunas()
                 ->where('refund_cara', 'transfer_admin')->where('refund_selesai', false)
                 ->when($idPembayaran, fn ($q) => $q->where('id_pembayaran', $idPembayaran))
                 ->orderBy('id_pembayaran')->lockForUpdate()->get();
@@ -453,17 +453,12 @@ class AdminPemesananService
 
     private function kunciPesanan(int $id): Pemesanan
     {
-        return Pemesanan::query()->lockForUpdate()->find($id) ?? throw $this->tidakDitemukan();
+        return Pemesanan::query()->lockForUpdate()->find($id) ?? throw ApiException::tidakDitemukan('Pesanan');
     }
 
     private function pembayaranLunas(int $idPemesanan, bool $kunci = false): ?Pembayaran
     {
-        return Pembayaran::query()->where('id_pemesanan', $idPemesanan)->where('jenis', 'sewa')->where('status', 'lunas')
+        return Pembayaran::query()->where('id_pemesanan', $idPemesanan)->sewaLunas()
             ->orderByDesc('id_pembayaran')->when($kunci, fn ($q) => $q->lockForUpdate())->first();
-    }
-
-    private function tidakDitemukan(): ApiException
-    {
-        return new ApiException('Pesanan tidak ditemukan', 'TIDAK_DITEMUKAN', 404);
     }
 }

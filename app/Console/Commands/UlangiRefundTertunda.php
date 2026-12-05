@@ -24,7 +24,7 @@ class UlangiRefundTertunda extends Command
         $diulang = $berhasil = 0;
 
         Pembayaran::query()
-            ->where('jenis', 'sewa')->where('status', 'lunas')
+            ->sewaLunas()
             ->where('refund_cara', 'midtrans')->where('refund_selesai', false)
             ->where('updated_at', '<=', now()->subMinutes(10))
             ->orderBy('id_pembayaran')

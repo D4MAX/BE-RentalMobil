@@ -20,7 +20,7 @@ class ReviewAdminController extends Controller
         $tampil = $request->boolean('tampil_di_katalog');
 
         DB::transaction(function () use ($request, $id, $tampil) {
-            $review = Review::query()->lockForUpdate()->find($id) ?? throw new ApiException('Review tidak ditemukan', 'TIDAK_DITEMUKAN', 404);
+            $review = Review::query()->lockForUpdate()->find($id) ?? throw ApiException::tidakDitemukan('Review');
             $review->update(['tampil_di_katalog' => $tampil]);
             LogAktivitas::catat($tampil ? 'Review ditampilkan di katalog' : 'Review disembunyikan dari katalog', $request->user(), 'review', $id);
         });

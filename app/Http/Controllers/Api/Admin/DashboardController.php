@@ -72,7 +72,7 @@ class DashboardController extends Controller
     private function refundTransfer(): array
     {
         return Pembayaran::query()->with('pemesanan.pelanggan:id_pelanggan,nama,no_hp')
-            ->where('jenis', 'sewa')->where('status', 'lunas')->where('refund_cara', 'transfer_admin')->where('refund_selesai', false)
+            ->sewaLunas()->where('refund_cara', 'transfer_admin')->where('refund_selesai', false)
             ->orderBy('id_pembayaran')->get()
             ->map(function ($b) {
                 $p = $b->pemesanan;

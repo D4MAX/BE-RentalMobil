@@ -57,7 +57,7 @@ class PemesananAdminController extends Controller
             'pelanggan.akun', 'tipe:id_tipe,nama', 'kendaraan:id_kendaraan,plat_nomor', 'pembayaran', 'review',
             'serahTerima.kendaraan:id_kendaraan,plat_nomor', 'serahTerima.admin.pelanggan', 'jaminan',
             'pengembalian.kondisi', 'pengembalian.biayaTambahan', 'pengembalian.foto',
-        ])->find($id) ?? throw new ApiException('Pesanan tidak ditemukan', 'TIDAK_DITEMUKAN', 404);
+        ])->find($id) ?? throw ApiException::tidakDitemukan('Pesanan');
 
         return response()->json(['data' => PemesananAdminResource::detail($p)]);
     }

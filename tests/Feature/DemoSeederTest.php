@@ -38,7 +38,7 @@ class DemoSeederTest extends TestCase
 
         $this->seed(DemoSeeder::class);
 
-        $this->assertSame(3, TipeKendaraan::count());
+        $this->assertSame(4, TipeKendaraan::count());
         $this->assertSame(5, Kendaraan::count());
         $this->assertSame(0, Kendaraan::onlyTrashed()->count() + TipeKendaraan::onlyTrashed()->count());
     }

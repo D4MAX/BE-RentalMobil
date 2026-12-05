@@ -151,8 +151,8 @@ class DemoResetTest extends TestCase
     public function test_tempat_sampah_tipe_dan_unit_ikut_terhapus_beserta_fotonya(): void
     {
         $this->izinkanDatabaseTest();
-        $tipe = TipeKendaraan::create(['nama' => 'Lama', 'merk' => 'Merk', 'kursi' => 5, 'bahan_bakar' => 'bensin', 'harga_sopir_per_hari' => 1]);
-        $unit = Kendaraan::create(['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 9 ZZ', 'tahun' => 2022, 'warna' => 'Putih', 'transmisi' => 'manual']);
+        $tipe = TipeKendaraan::create(['nama' => 'Lama', 'merk' => 'Merk', 'tahun' => 2022, 'kursi' => 5, 'bahan_bakar' => 'bensin', 'harga_sopir_per_hari' => 1]);
+        $unit = Kendaraan::create(['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 9 ZZ', 'warna' => 'Putih', 'transmisi' => 'manual']);
         $this->buatBerkasUpload(); // tipe/1/a.jpg: foto tipe yang sudah di tempat sampah
         $unit->delete();
         $tipe->delete();
@@ -162,7 +162,7 @@ class DemoResetTest extends TestCase
 
         $this->assertSame(0, TipeKendaraan::onlyTrashed()->count());
         $this->assertSame(0, Kendaraan::onlyTrashed()->count());
-        $this->assertSame(['Avanza', 'Brio', 'Xenia'], TipeKendaraan::withTrashed()->orderBy('nama')->pluck('nama')->all());
+        $this->assertSame(['Avanza', 'Avanza', 'Brio', 'Xenia'], TipeKendaraan::withTrashed()->orderBy('nama')->pluck('nama')->all());
         $this->assertSame([], Storage::disk('public')->allFiles('tipe'));
     }
 
@@ -170,7 +170,7 @@ class DemoResetTest extends TestCase
     {
         $this->assertNull(Akun::where('email', 'lama@b.test')->first(), 'Data lama hilang');
         $this->assertSame([config('rental.admin_email')], Akun::pluck('email')->all(), 'Hanya akun seed (admin)');
-        $this->assertSame(3, TipeKendaraan::count());
+        $this->assertSame(4, TipeKendaraan::count());
         $this->assertSame(5, Kendaraan::count());
 
         foreach (['tipe', 'profil'] as $f) {

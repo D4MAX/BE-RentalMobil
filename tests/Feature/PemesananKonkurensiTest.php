@@ -198,10 +198,10 @@ class PemesananKonkurensiTest extends TestCase
 
     private function buatTipe(int $unit): TipeKendaraan
     {
-        $tipe = TipeKendaraan::create(['nama' => 'Terakhir', 'merk' => 'M', 'kursi' => 5, 'bahan_bakar' => 'bensin',
+        $tipe = TipeKendaraan::create(['nama' => 'Terakhir', 'merk' => 'M', 'tahun' => 2022, 'kursi' => 5, 'bahan_bakar' => 'bensin',
             'harga_sopir_per_hari' => 600000, 'harga_lepas_kunci_manual' => 300000, 'harga_lepas_kunci_matic' => 350000]);
         for ($i = 0; $i < $unit; $i++) {
-            Kendaraan::create(['id_tipe' => $tipe->id_tipe, 'plat_nomor' => "N {$i} AB", 'tahun' => 2022,
+            Kendaraan::create(['id_tipe' => $tipe->id_tipe, 'plat_nomor' => "N {$i} AB",
                 'warna' => 'Putih', 'transmisi' => 'manual', 'status' => 'tersedia']);
         }
 

@@ -393,7 +393,7 @@ class AdminServisTest extends TestCase
     private function unitBaru(int $kmAwal, ?string $dibuat = null)
     {
         $t = $this->buatTipe(0, 'T'.uniqid());
-        $u = \App\Models\Kendaraan::create(['id_tipe' => $t->id_tipe, 'plat_nomor' => 'N '.random_int(1, 9999).' ZZ', 'tahun' => 2022, 'warna' => 'Putih',
+        $u = \App\Models\Kendaraan::create(['id_tipe' => $t->id_tipe, 'plat_nomor' => 'N '.random_int(1, 9999).' ZZ', 'warna' => 'Putih',
             'transmisi' => 'manual', 'km_terakhir' => $kmAwal, 'status' => 'tersedia']);
         if ($dibuat) {
             $u->forceFill(['created_at' => $dibuat])->saveQuietly();

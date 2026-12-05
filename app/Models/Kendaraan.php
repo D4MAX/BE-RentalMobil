@@ -31,6 +31,12 @@ class Kendaraan extends Model
         return $this->hasOne(DetailKendaraan::class, 'id_kendaraan', 'id_kendaraan');
     }
 
+    /** Ada pesanan berjalan yang memakai unit ini (disewa tidak disimpan di kolom status). */
+    public function sedangDisewa(): bool
+    {
+        return Pemesanan::where('id_kendaraan', $this->id_kendaraan)->where('status', 'berjalan')->exists();
+    }
+
     public function pemesanan()
     {
         return $this->hasMany(Pemesanan::class, 'id_kendaraan', 'id_kendaraan');

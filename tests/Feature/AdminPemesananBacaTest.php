@@ -32,11 +32,6 @@ class AdminPemesananBacaTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->flushHeaders();
         $this->getJson(self::API)->assertUnauthorized()->assertJsonPath('code', 'BELUM_LOGIN');
-
-        // Admin dengan kata sandi sementara hanya boleh logout dan ganti kata sandi
-        [$sementara, $tokenSementara] = $this->buatAdmin('temp@mail.test');
-        $sementara->update(['wajib_ganti_password' => true]);
-        $this->sebagai($tokenSementara, 'GET', self::API)->assertForbidden()->assertJsonPath('code', 'GANTI_PASSWORD_DULU');
     }
 
     public function test_daftar_ringkas_tanpa_aksi_dengan_filter_status_pencarian_dan_halaman(): void

@@ -26,7 +26,7 @@ class MigrasiBahanBakarTest extends TestCase
     private function tipe(string $nama, string $bahanBakar, ?string $dihapus = null): int
     {
         return $this->idDibuat[] = DB::table('tipe_kendaraan')->insertGetId([
-            'nama' => $nama, 'merk' => 'Uji', 'kursi' => 5, 'bahan_bakar' => $bahanBakar, 'harga_sopir_per_hari' => 1, 'deleted_at' => $dihapus,
+            'nama' => $nama, 'merk' => 'Uji', 'tahun' => 2022, 'kursi' => 5, 'bahan_bakar' => $bahanBakar, 'harga_sopir_per_hari' => 1, 'deleted_at' => $dihapus,
         ]);
     }
 

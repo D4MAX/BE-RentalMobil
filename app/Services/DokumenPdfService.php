@@ -35,7 +35,7 @@ class DokumenPdfService
             'jenisSewa' => self::JENIS[$p->jenis_sewa] ?? $p->jenis_sewa,
             'tglMulai' => $p->tgl_mulai->toDateString(), 'tglKembali' => $p->tgl_kembali->toDateString(), 'durasi' => $p->durasi,
             'jamSerah' => substr((string) $p->jam_serah, 0, 5), 'lokasi' => $lokasi,
-            'tarifPerHari' => intdiv((int) $p->total_biaya, max(1, $p->durasi)), 'total' => (int) $p->total_biaya,
+            'tarifPerHari' => $p->tarifPerHari(), 'total' => (int) $p->total_biaya,
             'pembayaran' => [
                 'status' => $bayar?->status ?? '-', 'metode' => $bayar?->metode, 'order_id' => $bayar?->order_id_midtrans,
                 'tgl_bayar' => $bayar?->tgl_bayar?->format('Y-m-d H:i'),

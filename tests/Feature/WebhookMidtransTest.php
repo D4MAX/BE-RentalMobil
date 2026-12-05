@@ -130,7 +130,7 @@ class WebhookMidtransTest extends TestCase
     {
         [$p, $order] = $this->pesananMenunggu();
 
-        $this->notif($order, 'settlement', 600000, ['payment_type' => 'qris'])->assertOk()->assertJsonPath('message', 'OK');
+        $this->notif($order, 'settlement', 600000, ['payment_type' => 'qris'])->assertOk()->assertJsonPath('status', 'berhasil')->assertJsonPath('message', 'Notifikasi diterima');
 
         $this->assertSame('dikonfirmasi', $p->fresh()->status);
         $bayar = $this->bayarDi($p);
@@ -239,7 +239,7 @@ class WebhookMidtransTest extends TestCase
         $this->buatPesanan($lain, $p->tipe, ['status' => 'dikonfirmasi', 'tgl_mulai' => $p->tgl_mulai->toDateString()]);
         app(PembayaranGateway::class)->gagalRefund = true;
 
-        $this->notif($order, 'settlement', 600000, ['payment_type' => 'qris'])->assertOk()->assertJsonPath('message', 'OK');
+        $this->notif($order, 'settlement', 600000, ['payment_type' => 'qris'])->assertOk()->assertJsonPath('status', 'berhasil')->assertJsonPath('message', 'Notifikasi diterima');
 
         $bayar = $this->bayarDi($p);
         $this->assertSame(['lunas', 'transfer_admin', false], [$bayar->status, $bayar->refund_cara, $bayar->refund_selesai]);
@@ -383,7 +383,7 @@ class WebhookMidtransTest extends TestCase
 
     public function test_order_tak_dikenal_dan_status_tak_dikenal_tetap_200(): void
     {
-        $this->notif('PSN-9999-1', 'settlement')->assertOk()->assertJsonPath('message', 'OK');
+        $this->notif('PSN-9999-1', 'settlement')->assertOk()->assertJsonPath('status', 'berhasil')->assertJsonPath('message', 'Notifikasi diterima');
 
         [$p, $order] = $this->pesananMenunggu();
         $this->notif($order, 'refund')->assertOk();

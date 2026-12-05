@@ -17,6 +17,12 @@ class ApiException extends Exception
         parent::__construct($message);
     }
 
+    /** 404 seragam: "{$apa} tidak ditemukan". */
+    public static function tidakDitemukan(string $apa): self
+    {
+        return new self("{$apa} tidak ditemukan", 'TIDAK_DITEMUKAN', 404);
+    }
+
     public function render(): JsonResponse
     {
         return response()->json(

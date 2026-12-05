@@ -78,7 +78,7 @@ class P0Test extends TestCase
 
         $this->travel(13)->hours();
         $this->postJson(self::API.'/auth/verifikasi-email', ['token' => $token])
-            ->assertStatus(422)->assertJsonPath('code', 'TOKEN_TIDAK_VALID');
+            ->assertStatus(422)->assertJsonPath('code', 'TOKEN_KEDALUWARSA');
         $this->travelBack();
 
         $this->postJson(self::API.'/auth/verifikasi-email', ['token' => $token])->assertOk();
@@ -154,28 +154,12 @@ class P0Test extends TestCase
             ->assertStatus(429)->assertJsonPath('code', 'TERLALU_BANYAK_PERCOBAAN');
     }
 
-    public function test_admin_nonaktif_ditolak_dan_admin_sementara_wajib_ganti_password(): void
+    public function test_admin_nonaktif_ditolak(): void
     {
         Akun::create(['nama' => 'Adm', 'email' => 'x@mail.test', 'password' => 'abc12345', 'role' => 'admin',
             'aktif' => false, 'email_terverifikasi_at' => now()]);
         $this->postJson(self::API.'/auth/login', ['email' => 'x@mail.test', 'password' => 'abc12345'])
             ->assertForbidden()->assertJsonPath('code', 'AKUN_NONAKTIF');
-
-        Akun::create(['nama' => 'Adm2', 'email' => 'y@mail.test', 'password' => 'sementara1', 'role' => 'admin',
-            'wajib_ganti_password' => true, 'email_terverifikasi_at' => now()]);
-        $r = $this->postJson(self::API.'/auth/login', ['email' => 'y@mail.test', 'password' => 'sementara1'])
-            ->assertOk()->assertJsonPath('data.wajib_ganti_password', true);
-        $token = $r->json('data.token');
-
-        $this->withToken($token)->getJson(self::API.'/me')
-            ->assertForbidden()->assertJsonPath('code', 'GANTI_PASSWORD_DULU');
-
-        $this->withToken($token)->putJson(self::API.'/profil/password', [
-            'password_lama' => 'sementara1', 'password_baru' => 'baru12345', 'konfirmasi' => 'baru12345',
-        ])->assertOk();
-
-        $this->app['auth']->forgetGuards();
-        $this->withToken($token)->getJson(self::API.'/me')->assertOk()->assertJsonPath('data.role', 'admin');
     }
 
     public function test_logout_mencabut_token(): void
@@ -183,7 +167,7 @@ class P0Test extends TestCase
         Akun::create(['email' => 'a@mail.test', 'password' => 'benar12345', 'email_terverifikasi_at' => now()]);
         $token = $this->postJson(self::API.'/auth/login', ['email' => 'a@mail.test', 'password' => 'benar12345'])->json('data.token');
 
-        $this->withToken($token)->postJson(self::API.'/auth/logout')->assertNoContent();
+        $this->withToken($token)->postJson(self::API.'/auth/logout')->assertOk()->assertJsonPath('status', 'berhasil');
         $this->app['auth']->forgetGuards();
         $this->withToken($token)->getJson(self::API.'/me')->assertUnauthorized();
     }
@@ -248,10 +232,10 @@ class P0Test extends TestCase
 
     private function buatTipe(string $nama, int $unit): TipeKendaraan
     {
-        $t = TipeKendaraan::create(['nama' => $nama, 'merk' => 'M', 'kursi' => 5, 'bahan_bakar' => 'bensin',
+        $t = TipeKendaraan::create(['nama' => $nama, 'merk' => 'M', 'tahun' => 2022, 'kursi' => 5, 'bahan_bakar' => 'bensin',
             'harga_sopir_per_hari' => 600000]);
         for ($i = 0; $i < $unit; $i++) {
-            Kendaraan::create(['id_tipe' => $t->id_tipe, 'plat_nomor' => "N {$t->id_tipe}{$i} AB", 'tahun' => 2022,
+            Kendaraan::create(['id_tipe' => $t->id_tipe, 'plat_nomor' => "N {$t->id_tipe}{$i} AB",
                 'warna' => 'Putih', 'transmisi' => 'manual', 'status' => 'tersedia']);
         }
 

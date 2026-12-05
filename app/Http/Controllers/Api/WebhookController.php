@@ -19,6 +19,6 @@ class WebhookController extends Controller
 
         $webhook->proses($d);
 
-        return response()->json(['message' => 'OK']);
+        return response()->json(['message' => 'Notifikasi diterima']);
     }
 }

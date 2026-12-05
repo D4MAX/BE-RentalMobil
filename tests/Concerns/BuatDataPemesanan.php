@@ -31,10 +31,10 @@ trait BuatDataPemesanan
         for ($n = 2; TipeKendaraan::where('nama', $nama)->where('merk', 'Honda')->exists(); $n++) {
             $nama = "{$dasar} {$n}";
         }
-        $t = TipeKendaraan::create(['nama' => $nama, 'merk' => 'Honda', 'kursi' => 5, 'bahan_bakar' => 'bensin',
+        $t = TipeKendaraan::create(['nama' => $nama, 'merk' => 'Honda', 'tahun' => 2022, 'kursi' => 5, 'bahan_bakar' => 'bensin',
             'harga_sopir_per_hari' => 650000, 'harga_lepas_kunci_manual' => 300000, 'harga_lepas_kunci_matic' => 350000]);
         for ($i = 0; $i < $unit; $i++) {
-            Kendaraan::create(['id_tipe' => $t->id_tipe, 'plat_nomor' => "N {$t->id_tipe}{$i} AB", 'tahun' => 2022,
+            Kendaraan::create(['id_tipe' => $t->id_tipe, 'plat_nomor' => "N {$t->id_tipe}{$i} AB",
                 'warna' => 'Putih', 'transmisi' => 'manual', 'status' => 'tersedia']);
         }
 

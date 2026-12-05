@@ -26,6 +26,12 @@ class Pemesanan extends Model
         return 'PSN-'.str_pad((string) $this->id_pemesanan, 4, '0', STR_PAD_LEFT);
     }
 
+    /** Tarif harian dari total dan durasi (dasar denda keterlambatan dan nota). */
+    public function tarifPerHari(): int
+    {
+        return intdiv((int) $this->total_biaya, max(1, $this->durasi));
+    }
+
     /** Pengajuan pembatalan: hanya dikonfirmasi dan paling lambat H-1 (tanggal kalender zona aplikasi, Asia/Jakarta). */
     public function bisaAjukanPembatalan(): bool
     {

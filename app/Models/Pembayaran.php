@@ -38,6 +38,12 @@ class Pembayaran extends Model
         return ['tgl_bayar' => 'datetime', 'refund_selesai' => 'boolean'];
     }
 
+    /** Pembayaran sewa yang sudah lunas (dasar refund). */
+    public function scopeSewaLunas($query)
+    {
+        return $query->where('jenis', 'sewa')->where('status', 'lunas');
+    }
+
     public function pemesanan()
     {
         return $this->belongsTo(Pemesanan::class, 'id_pemesanan', 'id_pemesanan');

@@ -7,12 +7,10 @@ use App\Models\Akun;
 use App\Models\DetailPerawatan;
 use App\Models\Kendaraan;
 use App\Models\LogAktivitas;
-use App\Models\Pemesanan;
 use App\Models\Pengembalian;
 use App\Models\PengembalianKondisi;
 use App\Models\Pengaturan;
 use App\Models\Perawatan;
-use App\Models\TipeKendaraan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -34,10 +32,9 @@ class ServisService
     public function buat(Akun $admin, array $d, bool $konfirmasi): array
     {
         return DB::transaction(function () use ($admin, $d, $konfirmasi) {
-            $unit = Kendaraan::query()->lockForUpdate()->find($d['id_kendaraan']) ?? throw $this->tidakDitemukan('Unit');
-            TipeKendaraan::query()->lockForUpdate()->find($unit->id_tipe);
+            $unit = $this->kendaraan->kunciUnit((int) $d['id_kendaraan']);
 
-            if (Pemesanan::where('id_kendaraan', $unit->id_kendaraan)->where('status', 'berjalan')->exists()) {
+            if ($unit->sedangDisewa()) {
                 throw new ApiException('Unit sedang disewa, perawatan ditunda', 'UNIT_SEDANG_DISEWA');
             }
             if ($unit->status === 'dalam_perawatan' || Perawatan::where('id_kendaraan', $unit->id_kendaraan)->where('status', 'berlangsung')->exists()) {
@@ -70,7 +67,7 @@ class ServisService
     public function selesai(Akun $admin, int $id, array $d): array
     {
         return DB::transaction(function () use ($admin, $id, $d) {
-            $servis = Perawatan::query()->lockForUpdate()->find($id) ?? throw $this->tidakDitemukan('Servis');
+            $servis = Perawatan::query()->lockForUpdate()->find($id) ?? throw ApiException::tidakDitemukan('Servis');
             $unit = Kendaraan::query()->lockForUpdate()->find($servis->id_kendaraan);
 
             if ($servis->status !== 'berlangsung') {
@@ -121,7 +118,7 @@ class ServisService
     public function batal(Akun $admin, int $id): array
     {
         return DB::transaction(function () use ($admin, $id) {
-            $servis = Perawatan::query()->lockForUpdate()->find($id) ?? throw $this->tidakDitemukan('Servis');
+            $servis = Perawatan::query()->lockForUpdate()->find($id) ?? throw ApiException::tidakDitemukan('Servis');
             $unit = Kendaraan::query()->lockForUpdate()->find($servis->id_kendaraan);
 
             if ($servis->status !== 'berlangsung') {
@@ -241,10 +238,5 @@ class ServisService
             ->filter(fn ($u) => in_array($u['status'], ['segera', 'perlu_servis'], true) && $u['status_unit'] !== 'dalam_perawatan')
             ->map(fn ($u) => ['id_kendaraan' => $u['id_kendaraan'], 'plat_nomor' => $u['plat_nomor'], 'status' => $u['status']])
             ->values()->all();
-    }
-
-    private function tidakDitemukan(string $apa): ApiException
-    {
-        return new ApiException("{$apa} tidak ditemukan", 'TIDAK_DITEMUKAN', 404);
     }
 }

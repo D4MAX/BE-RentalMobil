@@ -40,7 +40,7 @@ class IndeksUnikNomorUnitTest extends TestCase
     private function unit(string $plat, array $detail = []): Kendaraan
     {
         $tipe = $this->tipeBersama ??= $this->buatTipe(0);
-        $u = Kendaraan::create(['id_tipe' => $tipe->id_tipe, 'plat_nomor' => $plat, 'tahun' => 2022, 'warna' => 'Putih', 'transmisi' => 'manual', 'status' => 'tersedia']);
+        $u = Kendaraan::create(['id_tipe' => $tipe->id_tipe, 'plat_nomor' => $plat, 'warna' => 'Putih', 'transmisi' => 'manual', 'status' => 'tersedia']);
         DetailKendaraan::create(['id_kendaraan' => $u->id_kendaraan] + $detail);
 
         return $u;
@@ -122,7 +122,7 @@ class IndeksUnikNomorUnitTest extends TestCase
         $pesan = ['no_rangka' => 'No rangka sudah dipakai unit lain.', 'no_mesin' => 'No mesin sudah dipakai unit lain.', 'no_bpkb' => 'No BPKB sudah dipakai unit lain.'];
         foreach (['no_rangka' => 'MH4001', 'no_mesin' => 'l1', 'no_bpkb' => 'B1'] as $kolom => $nilai) {
             try {
-                $layanan->buatUnit($admin, ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 7 ZZ', 'tahun' => 2022, 'warna' => 'Putih', 'transmisi' => 'manual', 'detail' => [$kolom => $nilai]]);
+                $layanan->buatUnit($admin, ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 7 ZZ', 'warna' => 'Putih', 'transmisi' => 'manual', 'detail' => [$kolom => $nilai]]);
                 $this->fail("{$kolom} lolos");
             } catch (ValidationException $e) {
                 $this->assertSame(["detail.{$kolom}" => [$pesan[$kolom]]], $e->errors());
@@ -133,7 +133,7 @@ class IndeksUnikNomorUnitTest extends TestCase
         // Ubah unit lain menjadi nomor yang sudah dipakai
         $lain = $this->unit('N 2 AB', ['no_rangka' => 'MH9']);
         try {
-            $layanan->ubahUnit($admin, $lain->id_kendaraan, ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 2 AB', 'tahun' => 2022, 'warna' => 'Putih', 'transmisi' => 'manual', 'detail' => ['no_rangka' => 'mh4001']]);
+            $layanan->ubahUnit($admin, $lain->id_kendaraan, ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 2 AB', 'warna' => 'Putih', 'transmisi' => 'manual', 'detail' => ['no_rangka' => 'mh4001']]);
             $this->fail('Ubah lolos');
         } catch (ValidationException $e) {
             $this->assertSame(['detail.no_rangka' => [$pesan['no_rangka']]], $e->errors());
@@ -142,7 +142,7 @@ class IndeksUnikNomorUnitTest extends TestCase
 
         // Plat ganda lewat jalur yang sama
         try {
-            $layanan->buatUnit($admin, ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 1 AB', 'tahun' => 2022, 'warna' => 'Putih', 'transmisi' => 'manual']);
+            $layanan->buatUnit($admin, ['id_tipe' => $tipe->id_tipe, 'plat_nomor' => 'N 1 AB', 'warna' => 'Putih', 'transmisi' => 'manual']);
             $this->fail('Plat ganda lolos');
         } catch (ValidationException $e) {
             $this->assertSame(['plat_nomor' => ['Plat nomor sudah dipakai unit lain.']], $e->errors());

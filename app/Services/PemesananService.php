@@ -147,10 +147,7 @@ class PemesananService
     public function bayarLagi(Akun $akun, Pelanggan $pelanggan, int $id): array
     {
         [$pemesanan, $bayar] = DB::transaction(function () use ($pelanggan, $id) {
-            $pemesanan = Pemesanan::query()->where('id_pelanggan', $pelanggan->id_pelanggan)->lockForUpdate()->find($id);
-            if (! $pemesanan) {
-                throw new ApiException('Pesanan tidak ditemukan', 'TIDAK_DITEMUKAN', 404);
-            }
+            $pemesanan = $this->milikLocked($pelanggan, $id);
 
             $kedaluwarsa = $pemesanan->status === 'menunggu_pembayaran'
                 ? $pemesanan->batas_pembayaran->lte(now())
@@ -269,7 +266,7 @@ class PemesananService
                 throw new ApiException('Pesanan tidak bisa dibatalkan', 'LEWAT_BATAS_H1');
             }
 
-            $bayar = Pembayaran::where('id_pemesanan', $id)->where('jenis', 'sewa')->where('status', 'lunas')
+            $bayar = Pembayaran::where('id_pemesanan', $id)->sewaLunas()
                 ->orderByDesc('id_pembayaran')->first();
             $perluRekening = Pembayaran::wajibRekening($bayar?->metode);
 
@@ -348,7 +345,7 @@ class PemesananService
     {
         $pemesanan = Pemesanan::query()->where('id_pelanggan', $pelanggan->id_pelanggan)->lockForUpdate()->find($id);
         if (! $pemesanan) {
-            throw new ApiException('Pesanan tidak ditemukan', 'TIDAK_DITEMUKAN', 404);
+            throw ApiException::tidakDitemukan('Pesanan');
         }
 
         return $pemesanan;

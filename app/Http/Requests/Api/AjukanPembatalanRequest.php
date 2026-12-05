@@ -17,4 +17,19 @@ class AjukanPembatalanRequest extends ApiRequest
             'nama_rekening' => ['nullable', 'string', 'max:100'],
         ];
     }
+
+    public function messages(): array
+    {
+        return [
+            'alasan.required' => 'Alasan pembatalan wajib diisi',
+            'alasan.string' => 'Alasan pembatalan harus berupa teks',
+            'alasan.max' => 'Alasan pembatalan maksimal 255 karakter',
+            'bank.string' => 'Nama bank harus berupa teks',
+            'bank.max' => 'Nama bank maksimal 50 karakter',
+            'no_rekening.string' => 'Nomor rekening harus berupa teks',
+            'no_rekening.max' => 'Nomor rekening maksimal 50 karakter',
+            'nama_rekening.string' => 'Nama pemilik rekening harus berupa teks',
+            'nama_rekening.max' => 'Nama pemilik rekening maksimal 100 karakter',
+        ];
+    }
 }
