@@ -14,7 +14,7 @@ Dokumen ini mengurutkan endpoint dari yang harus dibuat paling dulu. Detail fiel
 ## 2. Aturan yang berlaku di semua tahap
 
 1. **Lapisan:** route (`routes/api.php`, awalan `v1`), controller tipis, FormRequest untuk validasi, Service untuk aturan bisnis, API Resource terpisah untuk user dan admin.
-2. **Middleware:** `auth:sanctum`, peran (`user` atau `admin`), batas laju 5 per menit untuk login dan lupa kata sandi, dan `wajib_ganti_password` untuk admin dengan kata sandi sementara.
+2. **Middleware:** `auth:sanctum`, peran (`user` atau `admin`), batas laju 5 per menit untuk login dan lupa kata sandi.
 3. **Database transaction:** pembuatan pesanan, pengecekan ulang di webhook, serah terima, dan pengembalian. Pembuatan pesanan memakai `lockForUpdate()` pada tipe supaya siapa yang tiba lebih dulu mendapat jatah.
 4. **Log aktivitas:** setiap aksi admin menulis ke `log_aktivitas` (siapa, apa, kapan). Aksi sistem memakai pelaku "Sistem".
 5. **Galat:** format `{message, code, errors}` dengan kode bisnis dari Spek API bagian 15.
@@ -36,7 +36,7 @@ Selesai bila: user bisa mendaftar, memverifikasi email, login, melihat katalog m
 | 8   | GET    | `/katalog/tipe/{id}`           | G, U, A | tipe_kendaraan, tipe_foto, review               | Tarif, foto, review yang ditampilkan                                                               |
 | 9   | GET    | `/info`                        | G, U, A | pengaturan                                      | Jam operasional dan data kontak (teks)                                                             |
 
-**Seeder P0:** akun admin (kata sandi sementara dari `.env`), pengaturan awal, dan data demo tipe dan unit (dipisah supaya tidak jalan di server asli).
+**Seeder P0:** akun admin (kata sandi awal dari `ADMIN_PASSWORD` di `.env`), pengaturan awal, dan data demo tipe dan unit (dipisah supaya tidak jalan di server asli).
 
 **Tes minimal:** daftar lalu verifikasi lalu login berhasil; login sebelum verifikasi ditolak; token verifikasi kedaluwarsa ditolak; katalog tidak menampilkan tipe yang sisa unitnya 0.
 
@@ -109,7 +109,7 @@ Selesai bila: laporan, dashboard, profil, dan pemulihan kata sandi berjalan.
 | --- | ------ | ---------------------- | ----- | ------------------------------- | ------------------------------------------------------------------------------------ |
 | 49  | GET    | `/profil`              | U     | pelanggan, akun                 | Email hanya dibaca                                                                   |
 | 50  | POST   | `/profil`              | U, A  | pelanggan, akun                 | multipart/form-data; nama, WhatsApp, provinsi, kota, foto (admin: nama saja); Malang Raya dihitung server |
-| 51  | PUT    | `/profil/password`     | U, A  | akun                            | Minimal 8 karakter dan ada angka; mengakhiri kata sandi sementara                    |
+| 51  | PUT    | `/profil/password`     | U, A  | akun                            | Minimal 8 karakter dan ada angka                    |
 | 52  | POST   | `/auth/lupa-password`  | G     | token_akun                      | Tautan 1 jam                                                                         |
 | 53  | POST   | `/auth/reset-password` | G     | akun, token_akun                | Sekaligus memverifikasi email                                                        |
 | 54  | GET    | `/admin/dashboard`     | A     | pemesanan, kendaraan, perawatan | Hitungan status, daftar tugas admin, pengingat servis                                |

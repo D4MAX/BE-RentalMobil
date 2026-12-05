@@ -112,13 +112,13 @@ Pengembang bukan pengguna aplikasi. Pengembang hanya membuat dan menonaktifkan a
 | Verifikasi email: tautan sekali pakai berlaku 12 jam, tombol Kirim ulang maksimal 3 kali per jam, setelah berhasil user diarahkan ke Login. Akun belum terverifikasi tidak bisa login (tampil “Email belum diverifikasi” beserta Kirim ulang) | Must |
 | Akun yang tidak diverifikasi dihapus otomatis setelah 30 hari; mendaftar ulang dengan email yang sama sebelum itu menggantikan data lama, kecuali dalam 60 menit pertama sejak akun dibuat (ditolak, agar akun baru tidak bisa ditimpa orang lain) | Must |
 | Login (email dan kata sandi) dengan validasi akun dan status aktif, satu halaman untuk admin dan user; peran menentukan tujuan (user ke Home atau Katalog, admin ke Dashboard) | Must |
-| Akun admin lebih dari satu dan tiap admin punya akun sendiri. Akun dibuat pengembang lewat database (seeder), kata sandi disimpan dalam bentuk hash, dan kata sandi sementara diganti admin sendiri setelah login pertama | Must |
+| Akun admin lebih dari satu dan tiap admin punya akun sendiri. Akun dibuat pengembang lewat database (seeder), kata sandi disimpan dalam bentuk hash, dan kata sandi awal diatur lewat `ADMIN_PASSWORD` di `.env` atau seeder | Must |
 | Tidak ada registrasi admin, panel Kelola Admin, maupun level admin; semua admin berhak sama | Must |
 | Admin yang berhenti dinonaktifkan oleh pengembang, tidak dihapus, supaya riwayat pesanan yang pernah dia proses tetap terbaca. Akun nonaktif tidak bisa login | Must |
 | Mode guest: lihat katalog dan detail tipe tanpa akun | Must |
 | Guest yang menekan Pesan dikirim ke Login; setelah berhasil user kembali ke Katalog dengan isian tanggal dan durasi kosong (ketersediaan dihitung ulang), dan tujuan itu dihapus setelah dipakai | Must |
 | Logout selalu ke Home | Must |
-| Masa login berupa batas tidak aktif: user 60 menit, admin 30 menit, tanpa fitur “ingat saya”. Setiap permintaan yang berhasil memperpanjang masa login; setelah habis (kode BELUM_LOGIN) pengguna diminta login lagi | Must |
+| Masa login berupa batas tidak aktif: user dan admin sama-sama 120 menit, tanpa fitur “ingat saya”. Setiap permintaan yang berhasil memperpanjang masa login; setelah habis (kode BELUM_LOGIN) pengguna diminta login lagi | Must |
 | Ganti kata sandi (akun email, user dan admin): kata sandi lama, baru (minimal 8 karakter dan ada angka), dan konfirmasi. Setelah berhasil, token login di perangkat lain dicabut | Must |
 | Lupa kata sandi (akun email, termasuk admin): tautan reset lewat email berlaku 60 menit dan sekali pakai. Pesan selalu sama, terdaftar atau tidak (“Jika email terdaftar, instruksi reset kata sandi telah dikirim”), agar email tidak bisa ditebak. Reset berhasil sekaligus memverifikasi email dan mencabut semua token login | Should |
 | Email tidak bisa diubah lewat Profil | Must |
@@ -128,7 +128,7 @@ Pengembang bukan pengguna aplikasi. Pengembang hanya membuat dan menonaktifkan a
 
 | Requirement | Prioritas |
 | --- | --- |
-| Dua tingkat data: tipe (nama, merk, kursi, bahan bakar bensin atau diesel, tarif dengan sopir per hari, tarif lepas kunci manual dan matic per hari, sampai 3 foto) dan unit (tipe, plat nomor, tahun, warna, transmisi, odometer, status) | Must |
+| Dua tingkat data: tipe (nama, merk, tahun, kursi, bahan bakar bensin atau diesel, tarif dengan sopir per hari, tarif lepas kunci manual dan matic per hari, sampai 3 foto) dan unit (tipe, plat nomor, warna, transmisi, odometer, status). Tahun milik tipe, bukan unit: model yang sama dengan tahun berbeda (mis. Avanza 2019 dan Avanza 2024) adalah dua tipe terpisah dengan tarif sendiri; keunikan tipe = nama + merk + tahun | Must |
 | Tambah, ubah, hapus tipe dan unit, dengan validasi “data sudah benar?” sebelum simpan | Must |
 | Plat nomor unik; jika sudah ada tampil “plat nomor sudah terdaftar”. Jika data yang sama ada di tempat sampah, tampil pop-up tiga pilihan: pulihkan data lama, hapus permanen lalu buat baru, atau batal | Must |
 | Hapus tipe atau unit memindahkannya ke tempat sampah (soft delete), bukan menghapus permanen; konfirmasi “yakin hapus?”. Hapus unit ditolak hanya jika unit sedang disewa atau dalam servis; hapus tipe ditolak jika masih punya unit aktif atau pesanan | Must |
@@ -316,8 +316,8 @@ Dua puluh tabel sesuai ERD V20 (tipe dan kendaraan memakai kolom deleted_at untu
 | token\_akun | id\_akun, jenis (verifikasi\_email atau reset\_password), token\_hash, kedaluwarsa\_at, dipakai\_at | banyak per akun; sekali pakai |
 | log\_aktivitas | id\_akun (admin), aksi, objek, id\_objek, waktu | banyak per akun admin |
 | pelanggan | nama, no\_hp, no\_identitas, provinsi, kota, foto | milik 1 akun; banyak pemesanan |
-| tipe\_kendaraan | nama, merk, kursi, bahan\_bakar, harga\_sopir\_per\_hari, harga\_lepas\_kunci\_manual, harga\_lepas\_kunci\_matic | banyak kendaraan, tipe\_foto, dan pemesanan |
-| kendaraan (unit) | id\_tipe, plat\_nomor, tahun, warna, transmisi, km\_terakhir, status | 1 detail\_kendaraan; banyak perawatan, pemesanan, dan serah\_terima |
+| tipe\_kendaraan | nama, merk, tahun, kursi, bahan\_bakar, harga\_sopir\_per\_hari, harga\_lepas\_kunci\_manual, harga\_lepas\_kunci\_matic | banyak kendaraan, tipe\_foto, dan pemesanan |
+| kendaraan (unit) | id\_tipe, plat\_nomor, warna, transmisi, km\_terakhir, status | 1 detail\_kendaraan; banyak perawatan, pemesanan, dan serah\_terima |
 | detail\_kendaraan | nama\_pemilik, status\_kepemilikan, no\_rangka, no\_mesin, no\_bpkb, masa\_berlaku\_stnk, catatan | 1-1 dengan kendaraan; akses admin saja |
 | pemesanan | id\_pelanggan, id\_tipe, id\_kendaraan, id\_admin, jenis\_sewa, transmisi, tgl\_pesan, tgl\_mulai, durasi, metode\_ambil (ambil\_di\_kantor atau diantar, hanya untuk lepas kunci), jam\_serah, lokasi\_jemput (kosong bila ambil di kantor), tujuan, domisili, catatan, setuju\_syarat, total\_biaya, status, status\_sebelumnya | FK pelanggan, tipe, kendaraan, admin |
 | pembayaran | id\_pemesanan, jenis (sewa, tambahan, refund), metode, jumlah, order\_id\_midtrans, tgl\_bayar, status | banyak per pemesanan |
@@ -375,7 +375,7 @@ Catatan:
 
 - **Performa:** halaman katalog load < 3 detik pada koneksi 4G
 - **Konsistensi data:** perubahan status unit, pemesanan, pembayaran, dan servis dilakukan dalam satu transaksi database; cek ketersediaan dan pembuatan pesanan atomik (termasuk penahanan unit selama menunggu pembayaran), dan unit diverifikasi ulang saat Serahkan unit supaya tidak tersewa ganda
-- **Keamanan:** kata sandi di-hash, halaman admin dilindungi role-based access, akun nonaktif tidak bisa login, validasi input di server, notifikasi Midtrans diverifikasi tanda tangannya, token verifikasi dan reset disimpan dalam bentuk hash dan hanya sekali pakai, serta percobaan login, lupa kata sandi, dan registrasi dibatasi per menit dan per jam, masa login berupa batas tidak aktif (user 60 menit, admin 30 menit), dan aplikasi menolak berjalan di production dengan konfigurasi tidak aman (debug aktif, email log, gateway palsu)
+- **Keamanan:** kata sandi di-hash, halaman admin dilindungi role-based access, akun nonaktif tidak bisa login, validasi input di server, notifikasi Midtrans diverifikasi tanda tangannya, token verifikasi dan reset disimpan dalam bentuk hash dan hanya sekali pakai, serta percobaan login, lupa kata sandi, dan registrasi dibatasi per menit dan per jam, masa login berupa batas tidak aktif (user dan admin 120 menit), dan aplikasi menolak berjalan di production dengan konfigurasi tidak aman (debug aktif, email log, gateway palsu)
 - **Privasi:** no\_identitas pelanggan dan detail internal kendaraan (rangka, BPKB, STNK) hanya diakses admin; respons untuk user disaring di server sehingga tidak memuat kolom internal
 - **Responsif:** nyaman dipakai di HP
 - **Auditability:** pemesanan, pembayaran, pengembalian, dan servis tidak dihapus, hanya diubah statusnya (tipe dan unit memakai tempat sampah, dan unit yang punya riwayat tidak pernah dibuang permanen); setiap tindakan admin dicatat di log aktivitas

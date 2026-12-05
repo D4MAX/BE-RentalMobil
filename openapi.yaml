@@ -3,26 +3,24 @@ info:
   title: API Sistem Rental Mobil
   version: 1.5.0
   description:
-    "Spesifikasi untuk menguji backend Laravel lewat Swagger UI. Sesuai kode: **semua rute di dokumen ini sudah ada**.
+    'Spesifikasi untuk menguji backend Laravel lewat Swagger UI. Sesuai kode: **semua rute di dokumen ini sudah ada**.
 
 
     **Cara pakai:** jalankan `php artisan serve`, buka `/docs`, pilih server Laravel, panggil `POST /auth/login`, salin `data.token`, klik **Authorize** dan tempel token (tanpa kata `Bearer`).
 
 
-    - Admin dengan kata sandi sementara (`wajib_ganti_password: true`) hanya bisa memanggil `PUT /profil/password` dan logout.
-
     - Semua tanggal dan jam memakai zona WIB.
+
+    - **Format respons JSON seragam.** Sukses: `{status: "berhasil", message, data}`. Gagal (semua galat): `{status: "gagal", message, code, errors?}`. Tidak ada respons 204: logout dan hapus mengembalikan 200 dengan `status` dan `message`. Contoh respons di dokumen ini ditulis ringkas; `status` dan `message` selalu ada. PDF dikirim apa adanya.
 
     - Admin tidak punya endpoint pembatalan; admin hanya menyetujui atau menolak pengajuan pelanggan.
 
-    "
+    '
 servers:
   - url: /
     description: Server yang sedang membuka /docs (lokal atau ngrok)
   - url: http://127.0.0.1:8000
     description: Laravel (lokal)
-  - url: http://127.0.0.1:4010
-    description: Mock Prism (opsional)
 tags:
   - name: Auth
     description: Daftar, verifikasi email, login, kata sandi
@@ -111,16 +109,25 @@ paths:
               schema:
                 type: object
               example:
-                message: Email terverifikasi
+                status: berhasil
+                message: Email berhasil diverifikasi
         "422":
-          description: Token tidak valid
+          description: "TOKEN_TIDAK_VALID (token salah atau sudah dipakai) atau TOKEN_KEDALUWARSA (lewat 12 jam)"
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-              example:
-                message: Token tidak valid atau kedaluwarsa
-                code: TOKEN_TIDAK_VALID
+              examples:
+                tokenTidakValid:
+                  value:
+                    status: gagal
+                    message: Tautan tidak valid
+                    code: TOKEN_TIDAK_VALID
+                tokenKedaluwarsa:
+                  value:
+                    status: gagal
+                    message: Tautan sudah kedaluwarsa, minta tautan baru
+                    code: TOKEN_KEDALUWARSA
   /api/v1/auth/kirim-ulang-verifikasi:
     post:
       tags:
@@ -181,7 +188,7 @@ paths:
       tags:
         - Auth
       summary: Login
-      description: "Satu endpoint untuk semua peran. Masa berlaku token: user 60 menit, admin 30 menit (TOKEN_USER_MENIT dan TOKEN_ADMIN_MENIT di .env). Masa berlaku diperpanjang selama ada aktivitas (idle timeout, tanpa refresh token): permintaan terautentikasi yang BERHASIL memperpanjang token sampai masa berlaku penuh lagi, tetapi hanya bila sisa waktunya tinggal separuh atau kurang (hemat query). Permintaan yang gagal (4xx, 5xx) dan token yang sudah kedaluwarsa tidak memperpanjang. Token kedaluwarsa dijawab 401 BELUM_LOGIN seperti token tidak valid; login ulang. Batas percobaan: 5 per menit per IP dan 10 per jam per email (huruf besar dan kecil dianggap sama; percobaan berhasil maupun gagal sama-sama dihitung). Lewat salah satunya dijawab 429 TERLALU_BANYAK_PERCOBAAN dengan header Retry-After."
+      description: "Satu endpoint untuk semua peran. Masa berlaku token: user dan admin sama-sama 120 menit (TOKEN_USER_MENIT dan TOKEN_ADMIN_MENIT di .env). Masa berlaku diperpanjang selama ada aktivitas (idle timeout, tanpa refresh token): permintaan terautentikasi yang BERHASIL memperpanjang token sampai masa berlaku penuh lagi, tetapi hanya bila sisa waktunya tinggal separuh atau kurang (hemat query). Permintaan yang gagal (4xx, 5xx) dan token yang sudah kedaluwarsa tidak memperpanjang. Token kedaluwarsa dijawab 401 BELUM_LOGIN seperti token tidak valid; login ulang. Batas percobaan: 5 per menit per IP dan 10 per jam per email (huruf besar dan kecil dianggap sama; percobaan berhasil maupun gagal sama-sama dihitung). Lewat salah satunya dijawab 429 TERLALU_BANYAK_PERCOBAAN dengan header Retry-After."
       security: []
       requestBody:
         required: true
@@ -206,7 +213,6 @@ paths:
                     id: 1
                     nama: Budi Santoso
                     role: user
-                  wajib_ganti_password: false
         "401":
           description: Kredensial salah
           content:
@@ -243,8 +249,15 @@ paths:
       security:
         - bearerAuth: []
       responses:
-        "204":
+        "200":
           description: Berhasil keluar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sukses"
+              example:
+                status: berhasil
+                message: Logout berhasil
         "401":
           $ref: "#/components/responses/Unauthorized"
   /api/v1/auth/lupa-password:
@@ -291,7 +304,7 @@ paths:
       tags:
         - Auth
       summary: Reset kata sandi dengan token
-      description: "Token dari email lupa-password. Berhasil: kata sandi baru disimpan, wajib_ganti_password turun, email dianggap terverifikasi, token reset dihapus, dan SEMUA token login akun dicabut (login ulang). Aturan kata sandi sama dengan register (minimal 8 karakter dan ada angka). Maksimal 5 percobaan per menit per IP (429, hitungan terpisah dari lupa-password). Nama field konfirmasi lama password_confirmation tetap diterima."
+      description: "Token dari email lupa-password. Berhasil: kata sandi baru disimpan, email dianggap terverifikasi, token reset dihapus, dan SEMUA token login akun dicabut (login ulang). Aturan kata sandi sama dengan register (minimal 8 karakter dan ada angka). Maksimal 5 percobaan per menit per IP (429, hitungan terpisah dari lupa-password). Nama field konfirmasi lama password_confirmation tetap diterima."
       security: []
       requestBody:
         required: true
@@ -328,7 +341,7 @@ paths:
               example:
                 message: Kata sandi berhasil direset, silakan login
         "422":
-          description: "Validasi gagal (kata sandi tidak memenuhi aturan atau konfirmasi tidak cocok), atau token bermasalah: TOKEN_RESET_TIDAK_VALID (token salah, email tidak cocok, atau sudah dipakai) dan TOKEN_RESET_KEDALUWARSA (lewat 60 menit)."
+          description: "Validasi gagal (kata sandi tidak memenuhi aturan atau konfirmasi tidak cocok), atau token bermasalah: TOKEN_TIDAK_VALID (token salah, email tidak cocok, atau sudah dipakai) dan TOKEN_KEDALUWARSA (lewat 60 menit), kode yang sama dengan verifikasi email."
           content:
             application/json:
               schema:
@@ -337,13 +350,15 @@ paths:
                 tokenTidakValid:
                   summary: Token salah atau sudah dipakai
                   value:
+                    status: gagal
                     message: Token reset tidak valid
-                    code: TOKEN_RESET_TIDAK_VALID
+                    code: TOKEN_TIDAK_VALID
                 tokenKedaluwarsa:
                   summary: Token lewat 60 menit
                   value:
+                    status: gagal
                     message: Token reset sudah kedaluwarsa, minta token baru
-                    code: TOKEN_RESET_KEDALUWARSA
+                    code: TOKEN_KEDALUWARSA
                 validasi:
                   summary: Kata sandi tidak memenuhi aturan
                   value:
@@ -407,15 +422,6 @@ paths:
                   email_terverifikasi: true
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          description: Admin dengan kata sandi sementara (GANTI_PASSWORD_DULU)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-              example:
-                message: Ganti kata sandi sementara Anda terlebih dahulu
-                code: GANTI_PASSWORD_DULU
     post:
       tags:
         - Profil
@@ -456,7 +462,7 @@ paths:
       tags:
         - Profil
       summary: Ganti kata sandi
-      description: "Semua peran. Kata sandi lama harus cocok. Berhasil: token login LAIN milik akun dicabut, token yang sedang dipakai tetap hidup, dan wajib_ganti_password turun. Boleh dipanggil admin dengan kata sandi sementara. Aturan kata sandi baru sama dengan register."
+      description: "Semua peran. Kata sandi lama harus cocok. Berhasil: token login LAIN milik akun dicabut, token yang sedang dipakai tetap hidup, Aturan kata sandi baru sama dengan register."
       security:
         - bearerAuth: []
       requestBody:
@@ -538,6 +544,7 @@ paths:
                   - id: 1
                     nama: Brio
                     merk: Honda
+                    tahun: 2022
                     kursi: 5
                     bahan_bakar: bensin
                     tarif: &id001
@@ -551,6 +558,7 @@ paths:
                   - id: 2
                     nama: Avanza
                     merk: Toyota
+                    tahun: 2022
                     kursi: 7
                     bahan_bakar: bensin
                     tarif: *id001
@@ -585,6 +593,7 @@ paths:
                   id: 1
                   nama: Brio
                   merk: Honda
+                  tahun: 2022
                   kursi: 5
                   bahan_bakar: bensin
                   tarif: *id001
@@ -978,7 +987,7 @@ paths:
       tags:
         - Webhook
       summary: Notifikasi pembayaran Midtrans
-      description: "Publik tanpa token. Midtrans sendiri mengirim JSON; server juga menerima form seperti di sini, supaya mudah dicoba. signature_key = sha512(order_id + status_code + gross_amount + ServerKey), string gross_amount harus persis sama dengan yang dikirim. Hitung di terminal dengan kunci dari .env: php artisan tinker --execute=\"echo hash('sha512','PSN-0001-1'.'200'.'600000'.config('midtrans.server_key'));\" . Tanda tangan yang sama berlaku untuk semua status order itu. capture kartu hanya mengonfirmasi bila fraud_status accept (atau kosong); challenge ditahan. refund, partial_refund, dan chargeback hanya dicatat di log aktivitas. Idempoten."
+      description: 'Publik tanpa token. Midtrans sendiri mengirim JSON; server juga menerima form seperti di sini, supaya mudah dicoba. signature_key = sha512(order_id + status_code + gross_amount + ServerKey), string gross_amount harus persis sama dengan yang dikirim. Hitung di terminal dengan kunci dari .env: php artisan tinker --execute="echo hash(''sha512'',''PSN-0001-1''.''200''.''600000''.config(''midtrans.server_key''));" . Tanda tangan yang sama berlaku untuk semua status order itu. capture kartu hanya mengonfirmasi bila fraud_status accept (atau kosong); challenge ditahan. refund, partial_refund, dan chargeback hanya dicatat di log aktivitas. Idempoten.'
       security: []
       requestBody:
         required: true
@@ -1037,7 +1046,8 @@ paths:
               schema:
                 type: object
               example:
-                message: OK
+                status: berhasil
+                message: Notifikasi diterima
         "403":
           description: Signature sha512 salah
           content:
@@ -1652,6 +1662,7 @@ paths:
                     id: 1
                     nama: Brio
                     merk: Honda
+                    tahun: 2022
                     kursi: 5
                     bahan_bakar: bensin
                     harga_sopir_per_hari: 650000
@@ -1665,7 +1676,7 @@ paths:
       tags:
         - Admin - Tipe
       summary: Tambah tipe
-      description: "multipart/form-data, maksimal 3 foto. nama dan merk dirapikan otomatis (spasi ditrim dan digabung, huruf kapital di awal tiap kata, mis. tOYOta menjadi Toyota; singkatan 1-3 huruf yang kapital semua seperti BMW atau CR-V dibiarkan). Kombinasi nama + merk unik tanpa peka huruf besar kecil; yang sudah ada dijawab 422 dengan code TIPE_SUDAH_ADA."
+      description: "multipart/form-data, maksimal 3 foto. nama dan merk dirapikan otomatis (spasi ditrim dan digabung, huruf kapital di awal tiap kata, mis. tOYOta menjadi Toyota; singkatan 1-3 huruf yang kapital semua seperti BMW atau CR-V dibiarkan). tahun wajib (bilangan bulat 1990 sampai tahun berjalan + 1): tahun adalah atribut tipe, bukan unit. Kombinasi nama + merk + tahun unik (nama dan merk tanpa peka huruf besar kecil); Avanza 2019 dan Avanza 2024 adalah dua tipe berbeda. Yang sudah ada dijawab 422 dengan code TIPE_SUDAH_ADA."
       security:
         - bearerAuth: []
       requestBody:
@@ -1686,7 +1697,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
-          description: "Validasi gagal; TIPE_SUDAH_ADA bila kombinasi nama + merk sudah ada di tipe AKTIF; TIPE_ADA_DI_SAMPAH bila sama dengan tipe di tempat sampah (detail memuat data lama untuk pop-up: pulihkan lewat POST /admin/tipe/{id}/pulihkan, atau hapus permanen lewat DELETE /admin/sampah/tipe/{id}?konfirmasi=true lalu kirim ulang)"
+          description: "Validasi gagal; TIPE_SUDAH_ADA bila kombinasi nama + merk + tahun sudah ada di tipe AKTIF; TIPE_ADA_DI_SAMPAH bila sama dengan tipe di tempat sampah (detail memuat data lama untuk pop-up: pulihkan lewat POST /admin/tipe/{id}/pulihkan, atau hapus permanen lewat DELETE /admin/sampah/tipe/{id}?konfirmasi=true lalu kirim ulang)"
           content:
             application/json:
               schema:
@@ -1695,25 +1706,26 @@ paths:
                 tipe_sudah_ada:
                   summary: Bentrok dengan tipe aktif
                   value:
-                    message: Tipe Avanza dengan merk Toyota sudah ada.
+                    message: Tipe Avanza 2022 dengan merk Toyota sudah ada.
                     code: TIPE_SUDAH_ADA
                     errors:
                       nama:
-                        - Tipe Avanza dengan merk Toyota sudah ada.
+                        - Tipe Avanza 2022 dengan merk Toyota sudah ada.
                 tipe_ada_di_sampah:
                   summary: Bentrok dengan tipe di tempat sampah
                   value:
-                    message: Tipe Avanza dengan merk Toyota ada di tempat sampah. Pulihkan tipe itu, atau hapus permanen dulu lalu buat ulang.
+                    message: Tipe Avanza 2022 dengan merk Toyota ada di tempat sampah. Pulihkan tipe itu, atau hapus permanen dulu lalu buat ulang.
                     code: TIPE_ADA_DI_SAMPAH
                     errors:
                       nama:
-                        - Tipe Avanza dengan merk Toyota ada di tempat sampah. Pulihkan tipe itu, atau hapus permanen dulu lalu buat ulang.
+                        - Tipe Avanza 2022 dengan merk Toyota ada di tempat sampah. Pulihkan tipe itu, atau hapus permanen dulu lalu buat ulang.
                     detail:
                       jenis: tipe
                       id: 5
                       nama: Avanza
                       merk: Toyota
-                      kolom_bentrok: [nama, merk]
+                      tahun: 2022
+                      kolom_bentrok: [nama, merk, tahun]
                       dihapus_pada: "2026-11-20T09:15:00+07:00"
                       sisa_hari: 28
   /api/v1/admin/tipe/{id}:
@@ -1758,8 +1770,15 @@ paths:
           example: 1
           description: ID tipe
       responses:
-        "204":
+        "200":
           description: Dipindahkan ke tempat sampah
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sukses"
+              example:
+                status: berhasil
+                message: Tipe kendaraan berhasil dihapus
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
@@ -1775,7 +1794,7 @@ paths:
       tags:
         - Admin - Tipe
       summary: Ubah tipe
-      description: "multipart/form-data, foto opsional, tanpa field _method (tidak ada PUT). Foto yang dikirim DITAMBAHKAN ke foto yang sudah ada; total foto per tipe maksimal 3 (lebih dari itu 422: penuh = \"Foto sudah 3 (maksimal 3). Hapus foto lama dulu sebelum menambah.\"; masih ada sisa tetapi kelebihan = \"Foto tinggal bisa ditambah {sisa} lagi (sudah ada {ada}, maksimal 3).\"; tidak ada yang berubah). Tanpa foto atau kolom foto kosong, foto lama dibiarkan. Untuk menghapus satu foto gunakan DELETE /admin/tipe/{id}/foto/{id_foto}. Tarif yang dikosongkan berarti jenis sewa itu tidak ditawarkan; minimal satu tarif terisi. Tarif baru hanya berlaku untuk pesanan baru. Untuk membuat tipe baru gunakan POST /admin/tipe. nama dan merk dirapikan otomatis dan kombinasinya harus unik tanpa peka huruf besar kecil (tipe itu sendiri diabaikan); bentrok dengan tipe lain dijawab 422 TIPE_SUDAH_ADA, dan bentrok dengan tipe di tempat sampah 422 TIPE_ADA_DI_SAMPAH (lihat POST /admin/tipe)."
+      description: 'multipart/form-data, foto opsional, tanpa field _method (tidak ada PUT). Foto yang dikirim DITAMBAHKAN ke foto yang sudah ada; total foto per tipe maksimal 3 (lebih dari itu 422: penuh = "Foto sudah 3 (maksimal 3). Hapus foto lama dulu sebelum menambah."; masih ada sisa tetapi kelebihan = "Foto tinggal bisa ditambah {sisa} lagi (sudah ada {ada}, maksimal 3)."; tidak ada yang berubah). Tanpa foto atau kolom foto kosong, foto lama dibiarkan. Untuk menghapus satu foto gunakan DELETE /admin/tipe/{id}/foto/{id_foto}. Tarif yang dikosongkan berarti jenis sewa itu tidak ditawarkan; minimal satu tarif terisi. Tarif baru hanya berlaku untuk pesanan baru. Untuk membuat tipe baru gunakan POST /admin/tipe. nama dan merk dirapikan otomatis dan kombinasinya harus unik tanpa peka huruf besar kecil (tipe itu sendiri diabaikan); bentrok dengan tipe lain dijawab 422 TIPE_SUDAH_ADA, dan bentrok dengan tipe di tempat sampah 422 TIPE_ADA_DI_SAMPAH (lihat POST /admin/tipe).'
       security:
         - bearerAuth: []
       parameters:
@@ -1804,6 +1823,7 @@ paths:
                   id: 1
                   nama: Brio
                   merk: Honda
+                  tahun: 2022
                   kursi: 5
                   bahan_bakar: bensin
                   harga_sopir_per_hari: 650000
@@ -1814,17 +1834,17 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "422":
-          description: Validasi gagal, termasuk foto yang membuat total melebihi 3; atau code TIPE_SUDAH_ADA bila kombinasi nama + merk sudah ada
+          description: Validasi gagal, termasuk foto yang membuat total melebihi 3; atau code TIPE_SUDAH_ADA bila kombinasi nama + merk + tahun sudah ada
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
               example:
-                message: Tipe Avanza dengan merk Toyota sudah ada.
+                message: Tipe Avanza 2022 dengan merk Toyota sudah ada.
                 code: TIPE_SUDAH_ADA
                 errors:
                   nama:
-                    - Tipe Avanza dengan merk Toyota sudah ada.
+                    - Tipe Avanza 2022 dengan merk Toyota sudah ada.
   /api/v1/admin/tipe/{id}/foto/{id_foto}:
     delete:
       tags:
@@ -1860,6 +1880,7 @@ paths:
                   id: 1
                   nama: Brio
                   merk: Honda
+                  tahun: 2022
                   kursi: 5
                   bahan_bakar: bensin
                   harga_sopir_per_hari: 650000
@@ -1935,7 +1956,7 @@ paths:
       tags:
         - Admin - Unit
       summary: Tambah unit
-      description: "multipart/form-data, tiap field satu kolom; detail diratakan jadi detail[nama_pemilik], detail[status_kepemilikan], dan seterusnya. Plat unik; status awal tersedia. detail[no_rangka] dan detail[no_mesin] WAJIB; detail[no_bpkb] opsional. Ketiganya bila diisi harus unik di seluruh unit (tanpa peka huruf besar kecil dan tanpa spasi di tepi); yang bentrok dijawab 422 pada kolomnya, mis. \"No rangka sudah dipakai unit lain.\"."
+      description: 'multipart/form-data, tiap field satu kolom; detail diratakan jadi detail[nama_pemilik], detail[status_kepemilikan], dan seterusnya. Plat unik; status awal tersedia. detail[no_rangka] dan detail[no_mesin] WAJIB; detail[no_bpkb] opsional. Ketiganya bila diisi harus unik di seluruh unit (tanpa peka huruf besar kecil dan tanpa spasi di tepi); yang bentrok dijawab 422 pada kolomnya, mis. "No rangka sudah dipakai unit lain.".'
       security:
         - bearerAuth: []
       requestBody:
@@ -2066,8 +2087,15 @@ paths:
             type: boolean
           description: true untuk melanjutkan setelah peringatan PESANAN_TERDAMPAK
       responses:
-        "204":
+        "200":
           description: Dipindahkan ke tempat sampah
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sukses"
+              example:
+                status: berhasil
+                message: Unit berhasil dihapus
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
@@ -2483,6 +2511,7 @@ paths:
                     - id: 5
                       nama: Brio
                       merk: Honda
+                      tahun: 2022
                       kursi: 5
                       bahan_bakar: bensin
                       jumlah_foto: 2
@@ -2523,7 +2552,7 @@ paths:
       tags:
         - Admin - Tempat Sampah
       summary: Pulihkan tipe dari tempat sampah
-      description: "Mengembalikan tipe beserta foto dan tarifnya. Dicatat di log aktivitas. Bentrok keunikan tidak mungkin terjadi: selama tipe di tempat sampah, pembuatan tipe baru dengan nama + merk yang sama ditolak (TIPE_ADA_DI_SAMPAH)."
+      description: "Mengembalikan tipe beserta foto dan tarifnya. Dicatat di log aktivitas. Bentrok keunikan tidak mungkin terjadi: selama tipe di tempat sampah, pembuatan tipe baru dengan nama + merk + tahun yang sama ditolak (TIPE_ADA_DI_SAMPAH)."
       security:
         - bearerAuth: []
       parameters:
@@ -2595,6 +2624,7 @@ paths:
                   id: 5
                   nama: Brio
                   merk: Honda
+                  tahun: 2022
   /api/v1/admin/sampah/tipe/{id}:
     delete:
       tags:
@@ -2647,6 +2677,7 @@ paths:
                   id: 5
                   nama: Brio
                   merk: Honda
+                  tahun: 2022
                   unit_ikut_dihapus: 1
                   foto_dihapus: 2
   /api/v1/admin/sampah/unit/{id}:
@@ -2712,9 +2743,29 @@ components:
       scheme: bearer
       bearerFormat: Sanctum token
   schemas:
+    Sukses:
+      type: object
+      description: Respons sukses tanpa data (logout, hapus, verifikasi email, webhook). Respons dengan data menambah kunci data (dan meta untuk daftar) setelah message.
+      properties:
+        status:
+          type: string
+          enum:
+            - berhasil
+        message:
+          type: string
+          example: Data berhasil dihapus
     Error:
       type: object
+      description: Semua galat (bisnis, validasi, 401, 403, 404, 405, 429, 500). errors hanya pada 422.
+      required:
+        - status
+        - message
+        - code
       properties:
+        status:
+          type: string
+          enum:
+            - gagal
         message:
           type: string
           example: Mobil sudah dipesan pada tanggal tersebut
@@ -3267,11 +3318,16 @@ components:
         nama:
           type: string
           example: Brio
-          description: "Dirapikan otomatis (mis. iNNOva rEBORN menjadi Innova Reborn). Bersama merk harus unik tanpa peka huruf besar kecil."
+          description: "Dirapikan otomatis (mis. iNNOva rEBORN menjadi Innova Reborn). Bersama merk dan tahun harus unik tanpa peka huruf besar kecil."
         merk:
           type: string
           example: Honda
-          description: "Dirapikan otomatis (mis. tOYOta menjadi Toyota). Bersama nama harus unik tanpa peka huruf besar kecil."
+          description: "Dirapikan otomatis (mis. tOYOta menjadi Toyota). Bersama nama dan tahun harus unik tanpa peka huruf besar kecil."
+        tahun:
+          type: integer
+          example: 2022
+          minimum: 1990
+          description: "Wajib. Atribut tipe (bukan unit): 1990 sampai tahun berjalan + 1. Bersama nama dan merk harus unik."
         kursi:
           type: integer
           example: 5
@@ -3303,12 +3359,13 @@ components:
       required:
         - nama
         - merk
+        - tahun
         - kursi
         - bahan_bakar
       description: 'Tarif minimal 1 (0 sama dengan tidak ditawarkan). Foto: pilih berkas gambar, maksimal 3. Kalau tidak mengunggah foto, hapus item "string" bawaan Swagger di kolom foto.'
     UnitForm:
       type: object
-      description: "Form untuk POST /admin/unit (multipart/form-data) dan PUT /admin/unit/{id} (x-www-form-urlencoded). Objek detail diratakan dengan kurung siku. Kolom opsional boleh dikosongkan."
+      description: "Form untuk POST /admin/unit (multipart/form-data) dan PUT /admin/unit/{id} (x-www-form-urlencoded). Objek detail diratakan dengan kurung siku. Kolom opsional boleh dikosongkan. Tahun tidak lagi dikirim di sini (atribut tipe); field tahun yang terkirim diabaikan."
       properties:
         id_tipe:
           type: integer
@@ -3316,10 +3373,7 @@ components:
         plat_nomor:
           type: string
           example: N 1234 AB
-          description: "Dirapikan otomatis (huruf besar, satu spasi antar bagian, mis. n1234ab menjadi N 1234 AB). Pola umum: 1-2 huruf, 1-4 angka, 0-3 huruf; selain itu 422. Unik tanpa peka huruf besar kecil dan tanpa spasi (N1234AB sama dengan n 1234 ab); yang sudah dipakai unit lain dijawab 422 \"Plat nomor sudah dipakai unit lain.\"."
-        tahun:
-          type: integer
-          example: 2022
+          description: 'Dirapikan otomatis (huruf besar, satu spasi antar bagian, mis. n1234ab menjadi N 1234 AB). Pola umum: 1-2 huruf, 1-4 angka, 0-3 huruf; selain itu 422. Unik tanpa peka huruf besar kecil dan tanpa spasi (N1234AB sama dengan n 1234 ab); yang sudah dipakai unit lain dijawab 422 "Plat nomor sudah dipakai unit lain.".'
         warna:
           type: string
           example: Putih
@@ -3347,11 +3401,11 @@ components:
         detail[no_rangka]:
           type: string
           example: MH4001
-          description: "WAJIB. Unik tanpa peka huruf besar kecil dan tanpa spasi di tepi. Kosong: 422 \"No rangka wajib diisi.\"."
+          description: 'WAJIB. Unik tanpa peka huruf besar kecil dan tanpa spasi di tepi. Kosong: 422 "No rangka wajib diisi.".'
         detail[no_mesin]:
           type: string
           example: L15001
-          description: "WAJIB. Unik tanpa peka huruf besar kecil dan tanpa spasi di tepi. Kosong: 422 \"No mesin wajib diisi.\"."
+          description: 'WAJIB. Unik tanpa peka huruf besar kecil dan tanpa spasi di tepi. Kosong: 422 "No mesin wajib diisi.".'
         detail[no_bpkb]:
           type: string
           example: BPKB-001
@@ -3367,7 +3421,6 @@ components:
       required:
         - id_tipe
         - plat_nomor
-        - tahun
         - warna
         - transmisi
         - detail[no_rangka]
@@ -3507,6 +3560,10 @@ components:
           type: string
           description: Hanya untuk tipe
           example: Honda
+        tahun:
+          type: integer
+          description: Hanya untuk tipe
+          example: 2022
         plat_nomor:
           type: string
           description: Hanya untuk unit
@@ -3548,6 +3605,8 @@ components:
                 type: string
               merk:
                 type: string
+              tahun:
+                type: integer
               kursi:
                 type: integer
               bahan_bakar:
@@ -3604,6 +3663,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
           example:
+            status: gagal
             message: Belum login
             code: BELUM_LOGIN
     TerlaluBanyak:

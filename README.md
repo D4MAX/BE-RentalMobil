@@ -41,20 +41,19 @@ API jalan di `http://127.0.0.1:8000/api/v1`. Untuk tugas terjadwal (pesanan keda
 php artisan schedule:work
 ```
 
-Di server, pakai cron: `* * * * * php /path/artisan schedule:run`.
+Di server, pasang cron sekali saja: `* * * * * php /path/artisan schedule:run`. Daftar tugas ada di `routes/console.php`, jadi tugas baru tidak perlu cron baru.
 
 ## Mencoba lewat Swagger
 
 1. Buka `http://127.0.0.1:8000/docs`. Pakai alamat ini juga untuk API.
-2. Panggil `POST /api/v1/auth/login` dengan akun admin dari seeder: `admin@rental.test` / `Admin12345`.
+2. Panggil `POST /api/v1/auth/login` dengan akun admin dari seeder (`admin@rental.test`; kata sandi awal diatur lewat `ADMIN_PASSWORD` di `.env` atau seeder).
 3. Salin `data.token`, klik **Authorize**, tempel token tanpa kata `Bearer`.
-4. Admin baru wajib ganti kata sandi dulu lewat `PUT /api/v1/profil/password`. Sebelum itu, endpoint lain menjawab 403 `GANTI_PASSWORD_DULU`.
 
 Seeder hanya membuat satu akun admin. Akun pelanggan dibuat lewat `POST /api/v1/auth/register`, lalu diverifikasi dengan tautan di email.
 
 `/docs` dan `/openapi.yaml` hanya aktif bila `APP_ENV` bukan `production`.
 
-Masa berlaku token: admin 30 menit, pelanggan 60 menit (`TOKEN_ADMIN_MENIT` dan `TOKEN_USER_MENIT`). Selama ada permintaan yang berhasil, masa berlaku diperpanjang. Token yang habis dijawab 401 `BELUM_LOGIN`.
+Masa berlaku token: admin dan pelanggan sama-sama 120 menit (`TOKEN_ADMIN_MENIT` dan `TOKEN_USER_MENIT`). Selama ada permintaan yang berhasil, masa berlaku diperpanjang. Token yang habis dijawab 401 `BELUM_LOGIN`.
 
 ## Email
 
@@ -109,6 +108,10 @@ Perintah ini menolak jalan di production, dan hanya mau jalan di database yang n
 | `pemesanan:tutup-tidak-diambil`   | 00:10         | menutup pesanan yang tidak diambil                        |
 | `sampah:bersihkan`                | 02:00         | membuang permanen data di tempat sampah lewat HARI_SAMPAH hari (bawaan 30) |
 | `akun:bersihkan-belum-verifikasi` | 02:30         | menghapus akun yang tidak diverifikasi lebih dari 30 hari |
+
+Semua tugas idempoten dan menyaring berdasarkan keadaan data, bukan waktu jalan terakhir. Bila server mati beberapa jam, jalan berikutnya mengejar semuanya: pesanan kedaluwarsa tetap dibatalkan, refund tertunda tetap diulang, dan pembersihan tetap berjalan. Tugas harian yang jamnya terlewat menunggu jam yang sama keesokan harinya.
+
+Tiap tugas dikunci agar tidak berjalan dobel. Bila proses mati mendadak, kunci yang tersisa berakhir sendiri: 10 menit untuk `pemesanan:batalkan-kedaluwarsa`, 30 menit untuk `refund:ulangi-tertunda`, 60 menit untuk tugas harian (bukan 24 jam bawaan Laravel). Darurat, untuk melepas kunci yang tersangkut sekarang: `php artisan cache:clear`.
 
 ## Tempat sampah
 

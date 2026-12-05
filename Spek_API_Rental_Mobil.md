@@ -10,13 +10,19 @@ Dokumen ini menggantikan `openapi.yaml` dan `mock-server.php` yang lama. Keduany
 - **Autentikasi:** `Authorization: Bearer {token}` (Sanctum). Tiap token membawa peran `user` atau `admin`.
 - **Penamaan:** snake_case, mengikuti nama kolom di ERD (mis. `plat_nomor`, `tgl_mulai`, `jam_serah`).
 - **Tanggal dan jam:** tanggal `YYYY-MM-DD`, jam `HH:mm`, waktu lengkap ISO 8601 zona Asia/Jakarta. Uang berupa bilangan bulat rupiah.
-- **Bentuk respons sukses:** `{"data": ...}`. Daftar: `{"data": [...], "meta": {"page", "per_page", "total"}}` (bawaan 10 per halaman, parameter `page` dan `per_page`).
-- **Bentuk respons galat:**
+- **Bentuk respons sukses** (semua endpoint JSON di `/api`, urutan kunci tetap):
   ```json
-  {"message": "Mobil sudah dipesan pada tanggal tersebut", "code": "UNIT_TIDAK_TERSEDIA", "errors": {"field": ["..."]}}
+  {"status": "berhasil", "message": "Data berhasil ditemukan", "data": ...}
   ```
-  `errors` hanya ada pada 422.
-- **Kode status:** 200, 201, 204 (berhasil); 401 (belum login); 403 (peran atau akun tidak boleh); 404; 409 (bentrok aturan bisnis); 422 (validasi); 429 (terlalu banyak percobaan).
+  Daftar: `{"status", "message", "data": [...], "meta": {"page", "per_page", "total"}}` (bawaan 10 per halaman, parameter `page` dan `per_page`). Aksi tanpa data (logout, hapus, verifikasi email) hanya memuat `status` dan `message`. Contoh respons di bagian lain ditulis ringkas (hanya `data`); `status` dan `message` selalu ada.
+- **Pesan sukses:** bila controller mengirim pesan khusus (mis. "Kata sandi berhasil diganti"), itu yang dipakai. Bila tidak: GET "Data berhasil ditemukan", POST yang membuat data (201) "Data berhasil dibuat", PUT atau PATCH "Data berhasil diperbarui", DELETE "Data berhasil dihapus". Aksi khusus punya pesan sendiri (mis. "Pesanan berhasil dibatalkan", "Pembatalan berhasil disetujui", "Serah terima berhasil dicatat", "Refund berhasil ditandai selesai", "Tipe kendaraan berhasil dipulihkan").
+- **Bentuk respons galat** (semua galat: bisnis, validasi 422, 401, 403, 404, 405, 429, 500):
+  ```json
+  {"status": "gagal", "message": "Mobil sudah dipesan pada tanggal tersebut", "code": "UNIT_TIDAK_TERSEDIA", "errors": {"field": ["..."]}}
+  ```
+  `errors` hanya ada pada 422. Beberapa galat membawa field tambahan (mis. `detail`, `pesanan_terdampak`) setelah kunci di atas.
+- **Berkas:** PDF (nota, laporan) dikirim apa adanya, bukan JSON.
+- **Kode status:** 200 dan 201 (berhasil; 201 hanya untuk pembuatan data; tidak ada 204); 401 (belum login); 403 (peran atau akun tidak boleh); 404; 409 (bentrok aturan bisnis); 422 (validasi); 429 (terlalu banyak percobaan).
 - **Zona waktu dan aturan hari:** batas pengembalian adalah tanggal kembali pukul 23.59.
 
 ## 2. Enum
@@ -66,21 +72,21 @@ Membuat akun user. Admin tidak dibuat lewat API (dibuat pengembang lewat databas
 - **422:** email sudah dipakai (`errors.email`). Pengecualian: akun lama belum terverifikasi, berumur kurang dari 30 hari, **dan sudah lebih dari 60 menit sejak dibuat** (`DAFTAR_ULANG_TUNGGU_MENIT`); datanya digantikan. Di dalam 60 menit pertama pendaftaran ulang ditolak, supaya orang lain tidak bisa memasang kata sandinya sendiri di akun yang baru dibuat (pemilik email lalu mengeklik tautan verifikasi yang tampak sah). Akun belum terverifikasi lebih dari 30 hari dihapus oleh `akun:bersihkan-belum-verifikasi`.
 
 ### POST `/auth/verifikasi-email` (guest)
-Body: `token`. **200** email terverifikasi (tampilan mengarahkan ke Login). **422** `TOKEN_TIDAK_VALID`: token salah, kedaluwarsa (12 jam), atau sudah dipakai.
+Body: `token`. **200** email terverifikasi (tampilan mengarahkan ke Login). **422** `TOKEN_TIDAK_VALID`: token salah atau sudah dipakai. **422** `TOKEN_KEDALUWARSA`: lewat 12 jam.
 
 ### POST `/auth/kirim-ulang-verifikasi` (guest)
 Body: `email`. **200** tautan baru dikirim (tautan lama tidak berlaku); gagal kirim email tidak menjadi galat. **429** lebih dari 3 kali per jam. **404** `EMAIL_TIDAK_TERDAFTAR`. **409** `EMAIL_SUDAH_TERVERIFIKASI` bila akun sudah terverifikasi (tidak ada email yang dikirim; arahkan ke Login).
 
 ### POST `/auth/login`
 Body: `email`, `password`.
-- **200:** `{"data": {"token": "...", "user": {"id", "nama", "role"}, "wajib_ganti_password": false}}`. Satu endpoint login untuk semua peran; peran menentukan tujuan di tampilan. Masa berlaku token: **60 menit untuk user, 30 menit untuk admin** (config `token_user_menit` dan `token_admin_menit`, diatur lewat `TOKEN_USER_MENIT` dan `TOKEN_ADMIN_MENIT` di `.env`), berlaku sebagai **idle timeout** tanpa refresh token: setiap permintaan terautentikasi yang **berhasil** (status di bawah 400) memperpanjang token sampai masa berlaku penuh lagi, tetapi hanya bila sisa waktunya tinggal separuh atau kurang (paling banyak satu UPDATE per setengah masa berlaku). Permintaan gagal (4xx, 5xx) dan token yang sudah kedaluwarsa tidak memperpanjang. Token kedaluwarsa dijawab **401** `BELUM_LOGIN` (`{"message": "Belum login", "code": "BELUM_LOGIN"}`, sama seperti token tidak valid): tampilan mengarahkan ke Login. Untuk admin dengan kata sandi sementara `wajib_ganti_password` bernilai `true`, dan semua endpoint lain mengembalikan 403 `GANTI_PASSWORD_DULU` sampai kata sandi diganti.
+- **200:** `{"data": {"token": "...", "user": {"id", "nama", "role"}}}`. Satu endpoint login untuk semua peran; peran menentukan tujuan di tampilan. Masa berlaku token: **120 menit untuk user dan admin** (config `token_user_menit` dan `token_admin_menit`, diatur lewat `TOKEN_USER_MENIT` dan `TOKEN_ADMIN_MENIT` di `.env`), berlaku sebagai **idle timeout** tanpa refresh token: setiap permintaan terautentikasi yang **berhasil** (status di bawah 400) memperpanjang token sampai masa berlaku penuh lagi, tetapi hanya bila sisa waktunya tinggal separuh atau kurang (paling banyak satu UPDATE per setengah masa berlaku). Permintaan gagal (4xx, 5xx) dan token yang sudah kedaluwarsa tidak memperpanjang. Token kedaluwarsa dijawab **401** `BELUM_LOGIN` (`{"status": "gagal", "message": "Belum login", "code": "BELUM_LOGIN"}`, sama seperti token tidak valid): tampilan mengarahkan ke Login.
 - **401** `KREDENSIAL_SALAH`: email atau kata sandi salah.
 - **403** `AKUN_NONAKTIF`: akun admin nonaktif (`akun.aktif = false`).
 - **403** `EMAIL_BELUM_TERVERIFIKASI`: akun user belum memverifikasi email (tampilan menawarkan Kirim ulang).
 - **429:** lebih dari 5 percobaan per menit.
 
 ### POST `/auth/logout`
-Mencabut token saat ini. **204.**
+Mencabut token saat ini. **200** `{"status": "berhasil", "message": "Logout berhasil"}` (sebelumnya 204).
 
 ### POST `/auth/lupa-password`
 Body: `email`. Selalu **200** dengan pesan yang sama (`"Jika email terdaftar, instruksi reset kata sandi telah dikirim"`), email terdaftar atau tidak (anti enumerasi); akun nonaktif juga tidak dikirimi apa pun.
@@ -89,16 +95,16 @@ Body: `email`. Selalu **200** dengan pesan yang sama (`"Jika email terdaftar, in
 
 ### POST `/auth/reset-password`
 Body: `email`, `token`, `password`, `konfirmasi` (nama lama `password_confirmation` tetap diterima). Kata sandi baru minimal 8 karakter dan ada angka (aturan sama dengan register).
-- **200:** kata sandi baru disimpan, `wajib_ganti_password` turun, email dianggap terverifikasi, token reset akun dihapus, dan **semua** token login akun dicabut (login ulang).
-- **422** `TOKEN_RESET_TIDAK_VALID`: token salah, email tidak cocok dengan token, atau token sudah dipakai. **422** `TOKEN_RESET_KEDALUWARSA`: lewat 60 menit. **422** `VALIDASI_GAGAL`: kata sandi tidak memenuhi aturan atau konfirmasi tidak cocok (token tidak hangus).
+- **200:** kata sandi baru disimpan, email dianggap terverifikasi, token reset akun dihapus, dan **semua** token login akun dicabut (login ulang).
+- **422** `TOKEN_TIDAK_VALID`: token salah, email tidak cocok dengan token, atau token sudah dipakai. **422** `TOKEN_KEDALUWARSA`: lewat 60 menit. (Kode yang sama dengan verifikasi email; `TOKEN_RESET_TIDAK_VALID` dan `TOKEN_RESET_KEDALUWARSA` sudah dihapus.) **422** `VALIDASI_GAGAL`: kata sandi tidak memenuhi aturan atau konfirmasi tidak cocok (token tidak hangus).
 - **429:** lebih dari 5 percobaan per menit per IP (hitungan terpisah dari lupa-password).
 
 ### PUT `/profil/password` (user, admin)
 Body: `password_lama`, `password_baru` (minimal 8 karakter dan ada angka), `konfirmasi`.
-- **200** berhasil: `wajib_ganti_password` turun (mengakhiri kata sandi sementara admin), token login **lain** milik akun dicabut, token yang sedang dipakai tetap hidup. **422** `password_lama` salah, kata sandi baru tidak memenuhi aturan, atau konfirmasi tidak cocok. Boleh dipanggil admin yang masih `wajib_ganti_password`.
+- **200** berhasil: token login **lain** milik akun dicabut, token yang sedang dipakai tetap hidup. **422** `password_lama` salah, kata sandi baru tidak memenuhi aturan, atau konfirmasi tidak cocok.
 
 ### GET `/profil` (user, admin)
-Data akun sendiri. **200:** `{"data": {"id", "nama", "email", "role", "no_hp", "provinsi", "kota", "foto", "email_terverifikasi"}}`. Tanpa kata sandi dan tanpa `no_identitas` (diisi admin saat serah terima). Admin: kolom kontak `null`. `foto` berisi URL foto profil (disk publik), `null` bila belum ada. Admin yang masih `wajib_ganti_password` dijawab 403 `GANTI_PASSWORD_DULU`.
+Data akun sendiri. **200:** `{"data": {"id", "nama", "email", "role", "no_hp", "provinsi", "kota", "foto", "email_terverifikasi"}}`. Tanpa kata sandi dan tanpa `no_identitas` (diisi admin saat serah terima). Admin: kolom kontak `null`. `foto` berisi URL foto profil (disk publik), `null` bila belum ada.
 
 ### POST `/profil` (user, admin)
 `multipart/form-data` (form), bukan JSON: PHP tidak membaca PUT multipart, jadi `PUT` dan `PATCH /profil` **tidak ada lagi** (405). Semua field opsional; hanya field yang dikirim yang diubah. User: `nama` (maks 100), `no_hp` (format sama dengan register), `provinsi`, `kota` (tabel `pelanggan`). Admin: hanya `nama` (tabel `akun`). `email`, `no_identitas`, dan `role` **tidak bisa** diubah di sini (diabaikan).
@@ -127,7 +133,7 @@ Daftar tipe yang tersedia pada tanggal yang dipilih.
 **200:**
 ```json
 {"data": [{
-  "id": 1, "nama": "Brio", "merk": "Honda", "kursi": 5, "bahan_bakar": "bensin",
+  "id": 1, "nama": "Brio", "merk": "Honda", "tahun": 2023, "kursi": 5, "bahan_bakar": "bensin",
   "tarif": {"dengan_sopir": 650000, "lepas_kunci_manual": 300000, "lepas_kunci_matic": 350000},
   "foto": ["https://.../brio-1.jpg"], "rating_rata": 4.8, "sisa_unit": 2
 }]}
@@ -230,7 +236,7 @@ Menerima notifikasi pembayaran Midtrans. Wajib memeriksa `signature_key = sha512
 | `deny` atau `cancel` | pembayaran `gagal`, pesanan tetap `menunggu_pembayaran` sampai kedaluwarsa |
 | `pending` | tidak ada perubahan |
 
-Webhook bersifat idempoten (notifikasi yang sama dua kali tidak mengubah apa pun). Respons selalu **200** setelah diproses.
+Webhook bersifat idempoten (notifikasi yang sama dua kali tidak mengubah apa pun). Respons selalu **200** setelah diproses: `{"status": "berhasil", "message": "Notifikasi diterima"}` (sebelumnya `{"message": "OK"}`).
 
 ### Tugas terjadwal (scheduler, tiap menit)
 Pesanan `menunggu_pembayaran` yang lewat `batas_pembayaran`: pembayaran `gagal`, pesanan `dibatalkan`, unit dilepas, log dari Sistem. Ini cadangan jika notifikasi `expire` terlambat.
@@ -243,13 +249,14 @@ Pesanan `menunggu_pembayaran` yang lewat `batas_pembayaran`: pembayaran `gagal`,
 
 | Field | Aturan |
 |---|---|
-| `nama`, `merk` | wajib. Dirapikan otomatis: spasi ditrim dan digabung, huruf kapital di awal tiap kata (`tOYOta` menjadi `Toyota`); singkatan 1 sampai 3 huruf yang kapital semua dibiarkan (`BMW`, `CR-V`). Kombinasi nama + merk **unik tanpa peka huruf besar kecil**: bila sudah ada di tipe aktif, **422** `TIPE_SUDAH_ADA` (`errors.nama`); bila sama dengan tipe di tempat sampah, **422** `TIPE_ADA_DI_SAMPAH` (lihat "Tempat sampah" di bawah); tipe itu sendiri tidak dianggap duplikat saat ubah |
+| `nama`, `merk` | wajib. Dirapikan otomatis: spasi ditrim dan digabung, huruf kapital di awal tiap kata (`tOYOta` menjadi `Toyota`); singkatan 1 sampai 3 huruf yang kapital semua dibiarkan (`BMW`, `CR-V`). Kombinasi nama + merk + `tahun` **unik** (nama dan merk tanpa peka huruf besar kecil; Avanza 2019 dan Avanza 2024 adalah dua tipe berbeda): bila sudah ada di tipe aktif, **422** `TIPE_SUDAH_ADA` (`errors.nama`); bila sama dengan tipe di tempat sampah, **422** `TIPE_ADA_DI_SAMPAH` (lihat "Tempat sampah" di bawah); tipe itu sendiri tidak dianggap duplikat saat ubah |
+| `tahun` | wajib, bilangan bulat 1990 sampai tahun berjalan + 1. Atribut tipe, bukan unit; respons tipe (admin, katalog, tempat sampah) memuat `tahun` |
 | `kursi` | wajib, bilangan bulat |
 | `bahan_bakar` | wajib (`bensin`, `diesel`) |
 | `harga_sopir_per_hari`, `harga_lepas_kunci_manual`, `harga_lepas_kunci_matic` | minimal satu terisi |
 | `foto[]` | maksimal 3 berkas, jpg atau png, maks 2 MB |
 
-- **DELETE** `/admin/tipe/{id}`: **soft delete** (hanya mengisi `deleted_at`; foto, berkas foto, dan tarif tetap ada) dan **204**. **409** `TIPE_MASIH_DIPAKAI` jika masih punya unit aktif atau pemesanan ("hapus unit tipe ini lebih dulu"). Konfirmasi "yakin hapus?" di tampilan. Tipe terhapus hilang dari katalog, daftar admin, dan ketersediaan, dan dijawab 404 di endpoint tipe; pulihkan lewat bagian "Tempat sampah". **DELETE** `/admin/tipe/{id}/foto/{id_foto}` (satu foto) tetap **dihapus permanen** bersama berkasnya: foto yang dibuang admin satu per satu sengaja tidak dianggap data yang perlu dipulihkan.
+- **DELETE** `/admin/tipe/{id}`: **soft delete** (hanya mengisi `deleted_at`; foto, berkas foto, dan tarif tetap ada) dan **200** (`status` dan `message`, tanpa `data`). **409** `TIPE_MASIH_DIPAKAI` jika masih punya unit aktif atau pemesanan ("hapus unit tipe ini lebih dulu"). Konfirmasi "yakin hapus?" di tampilan. Tipe terhapus hilang dari katalog, daftar admin, dan ketersediaan, dan dijawab 404 di endpoint tipe; pulihkan lewat bagian "Tempat sampah". **DELETE** `/admin/tipe/{id}/foto/{id_foto}` (satu foto) tetap **dihapus permanen** bersama berkasnya: foto yang dibuang admin satu per satu sengaja tidak dianggap data yang perlu dipulihkan.
 - Perubahan tarif hanya berlaku untuk pesanan baru. Pesanan lama menyimpan `total_biaya` sendiri.
 
 ### Unit: `/admin/unit`
@@ -258,14 +265,14 @@ Pesanan `menunggu_pembayaran` yang lewat `batas_pembayaran`: pembayaran `gagal`,
 
 | Field | Aturan |
 |---|---|
-| `id_tipe`, `tahun`, `warna`, `transmisi` | wajib |
+| `id_tipe`, `warna`, `transmisi` | wajib. Field `tahun` tidak lagi diterima di unit: bila terkirim diabaikan. Respons unit (admin dan tempat sampah) tetap memuat `tahun`, diambil dari tipenya |
 | `plat_nomor` | wajib, unik (422 "plat nomor sudah terdaftar"); bila sama dengan unit di tempat sampah, **422** `UNIT_ADA_DI_SAMPAH` |
 | `km_terakhir` | bilangan bulat |
 | `detail.nama_pemilik`, `detail.status_kepemilikan` | `milik_perusahaan` atau `titipan` |
 | `detail.no_rangka`, `detail.no_mesin`, `detail.no_bpkb`, `detail.masa_berlaku_stnk`, `detail.catatan` | `no_rangka` dan `no_mesin` wajib; `no_bpkb`, `masa_berlaku_stnk`, `catatan` opsional. Ketiga nomor unik; bentrok dengan unit aktif 422 per kolom, dengan unit di tempat sampah 422 `UNIT_ADA_DI_SAMPAH` |
 
   Unit baru berstatus `tersedia`.
-- **DELETE** `/admin/unit/{id}`: **soft delete** (hanya mengisi `deleted_at`; detail unit tetap ada) dan **204**. Unit yang punya riwayat pemesanan, serah terima, atau servis **boleh** dihapus. **409** hanya bila unit sedang disewa (`UNIT_SEDANG_DISEWA`, ada pesanan berjalan), sedang dalam servis (`UNIT_DALAM_SERVIS`), atau `PESANAN_TERDAMPAK` (kirim ulang dengan `konfirmasi: true`). Unit terhapus hilang dari daftar admin, katalog, ketersediaan, pemilihan unit serah terima, dan servis (404), tetapi riwayat pesanan, nota, dan laporan tetap menampilkan plat dan datanya. Pulihkan lewat bagian "Tempat sampah".
+- **DELETE** `/admin/unit/{id}`: **soft delete** (hanya mengisi `deleted_at`; detail unit tetap ada) dan **200** (`status` dan `message`, tanpa `data`). Unit yang punya riwayat pemesanan, serah terima, atau servis **boleh** dihapus. **409** hanya bila unit sedang disewa (`UNIT_SEDANG_DISEWA`, ada pesanan berjalan), sedang dalam servis (`UNIT_DALAM_SERVIS`), atau `PESANAN_TERDAMPAK` (kirim ulang dengan `konfirmasi: true`). Unit terhapus hilang dari daftar admin, katalog, ketersediaan, pemilihan unit serah terima, dan servis (404), tetapi riwayat pesanan, nota, dan laporan tetap menampilkan plat dan datanya. Pulihkan lewat bagian "Tempat sampah".
 - **PATCH** `/admin/unit/{id}/status`: body `status` (`tidak_tersedia` atau `tersedia`), `konfirmasi` (opsional).
   - **409** `UNIT_SEDANG_DISEWA` atau `UNIT_DALAM_SERVIS`.
   - **409** `PESANAN_TERDAMPAK` jika menandai tidak tersedia membuat unit tipe itu tidak cukup untuk pesanan `dikonfirmasi`. Respons memuat `pesanan_terdampak` (daftar `id`, `nama`, `tgl_mulai`, `tgl_kembali`). Kirim ulang dengan `konfirmasi: true` untuk tetap melanjutkan (peringatan, bukan larangan).
@@ -275,14 +282,14 @@ Pesanan `menunggu_pembayaran` yang lewat `batas_pembayaran`: pembayaran `gagal`,
 ### Tempat sampah: `/admin/sampah`
 Hapus tipe dan unit adalah **soft delete** (data bisa dipulihkan). Semua endpoint di bagian ini hanya untuk admin, dan hak aksesnya sama dengan endpoint admin lain.
 
-- **GET** `/admin/sampah`: **200** `{"data": {"hari_sampah": 30, "tipe": [...], "unit": [...]}}`. Tiap tipe: `id`, `nama`, `merk`, `kursi`, `bahan_bakar`, `jumlah_foto`, `jumlah_unit_di_sampah`, `dihapus_pada`, `sisa_hari`. Tiap unit: `id`, `plat_nomor`, `tahun`, `warna`, `transmisi`, `tipe` (`id`, `nama`, `terhapus`), `punya_riwayat`, `dihapus_pada`, `sisa_hari`. `sisa_hari` = hari sebelum dibuang permanen (0 bila sudah lewat batas dan menunggu pembersihan berikutnya); **`null` untuk unit berriwayat** (`punya_riwayat: true`, pernah dipakai pesanan, serah terima, atau servis), karena unit itu tidak pernah dibuang permanen. `tipe.terhapus: true` berarti tipe unit itu juga di tempat sampah.
+- **GET** `/admin/sampah`: **200** `{"data": {"hari_sampah": 30, "tipe": [...], "unit": [...]}}`. Tiap tipe: `id`, `nama`, `merk`, `tahun`, `kursi`, `bahan_bakar`, `jumlah_foto`, `jumlah_unit_di_sampah`, `dihapus_pada`, `sisa_hari`. Tiap unit: `id`, `plat_nomor`, `tahun`, `warna`, `transmisi`, `tipe` (`id`, `nama`, `terhapus`), `punya_riwayat`, `dihapus_pada`, `sisa_hari`. `sisa_hari` = hari sebelum dibuang permanen (0 bila sudah lewat batas dan menunggu pembersihan berikutnya); **`null` untuk unit berriwayat** (`punya_riwayat: true`, pernah dipakai pesanan, serah terima, atau servis), karena unit itu tidak pernah dibuang permanen. `tipe.terhapus: true` berarti tipe unit itu juga di tempat sampah.
 - **POST** `/admin/tipe/{id}/pulihkan`: **200** (isi sama dengan detail tipe). **409** `TIDAK_DI_SAMPAH` bila tipe masih aktif; **404** bila tidak ada.
 - **POST** `/admin/unit/{id}/pulihkan`: **200** (isi sama dengan detail unit). Hanya bila tipenya aktif; bila tipenya di tempat sampah: **409** `UNIT_TIPE_DI_SAMPAH` (`detail` memuat `id` dan `nama` tipe), pulihkan tipe dulu. **409** `TIDAK_DI_SAMPAH` bila unit masih aktif.
 - **DELETE** `/admin/sampah/tipe/{id}` dan `/admin/sampah/unit/{id}`: **hapus permanen satu data**, tidak bisa dibatalkan. Wajib `konfirmasi=true` (query atau body); tanpa itu **409** `KONFIRMASI_DIPERLUKAN` (`detail` memuat gambaran yang akan terhapus) dan tidak ada yang berubah. Hanya untuk data yang sudah di tempat sampah: data aktif **409** `TIDAK_DI_SAMPAH`, tidak ada sama sekali **404**. Tipe: foto (baris dan berkas) ikut terhapus, dan unit milik tipe itu yang juga di tempat sampah ikut dibuang permanen (**200** `{"data": {"id", "unit_ikut_dihapus", "foto_dihapus"}}`). Unit: detail ikut terhapus (**200** `{"data": {"id"}}`). Unit **berriwayat** ditolak **409** `UNIT_PUNYA_RIWAYAT` (dicek sebelum konfirmasi; `detail`: `jenis`, `id`, `plat_nomor`, `punya_riwayat: true`): sarannya pulihkan unit itu.
 - Pulihkan dan hapus permanen dicatat di log aktivitas.
 - **Pembuangan otomatis:** perintah `php artisan sampah:bersihkan` (terjadwal harian pukul 02:00) membuang permanen tipe dan unit **tanpa riwayat** yang di tempat sampah lebih dari `config('rental.hari_sampah')` hari (bawaan 30, bisa diubah lewat `HARI_SAMPAH` di `.env`), beserta berkas foto dan detailnya. Hanya menyentuh baris ber-`deleted_at`; berkas yang sudah hilang atau satu data bermasalah tidak menghentikan yang lain. Unit berriwayat selalu dilewati (tidak pernah dibuang otomatis), dan tipe yang masih punya unit (termasuk unit berriwayat atau yang belum kedaluwarsa) dilewati.
 
-**Keunikan dan tempat sampah.** Nama + merk tipe, plat, `no_rangka`, `no_mesin`, dan `no_bpkb` tetap unik di database, termasuk terhadap data di tempat sampah. Membuat atau mengubah data yang bentrok dengan data di tempat sampah dijawab **422** dengan kode khusus dan data lama di `detail`:
+**Keunikan dan tempat sampah.** Nama + merk + tahun tipe, plat, `no_rangka`, `no_mesin`, dan `no_bpkb` tetap unik di database, termasuk terhadap data di tempat sampah. Membuat atau mengubah data yang bentrok dengan data di tempat sampah dijawab **422** dengan kode khusus dan data lama di `detail`:
 
 ```json
 {
@@ -301,7 +308,7 @@ Hapus tipe dan unit adalah **soft delete** (data bisa dipulihkan). Semua endpoin
 }
 ```
 
-`TIPE_ADA_DI_SAMPAH` serupa, dengan `detail`: `jenis: "tipe"`, `id`, `nama`, `merk`, `kolom_bentrok: ["nama", "merk"]`, `dihapus_pada`, `sisa_hari`. Bila beberapa unit di tempat sampah bentrok sekaligus, yang dilaporkan unit dengan `id` terkecil. Untuk unit, `detail.punya_riwayat: true` (dengan `sisa_hari: null`) berarti unit lama itu berriwayat dan tidak bisa dihapus permanen: tampilkan pop-up hanya dengan pilihan **pulihkan** (tanpa tombol hapus permanen). Bentrok dengan data **aktif** tetap memakai kode lama (`TIPE_SUDAH_ADA`, atau 422 per kolom untuk unit).
+`TIPE_ADA_DI_SAMPAH` serupa, dengan `detail`: `jenis: "tipe"`, `id`, `nama`, `merk`, `tahun`, `kolom_bentrok: ["nama", "merk", "tahun"]`, `dihapus_pada`, `sisa_hari`. Bila beberapa unit di tempat sampah bentrok sekaligus, yang dilaporkan unit dengan `id` terkecil. Untuk unit, `detail.punya_riwayat: true` (dengan `sisa_hari: null`) berarti unit lama itu berriwayat dan tidak bisa dihapus permanen: tampilkan pop-up hanya dengan pilihan **pulihkan** (tanpa tombol hapus permanen). Bentrok dengan data **aktif** tetap memakai kode lama (`TIPE_SUDAH_ADA`, atau 422 per kolom untuk unit).
 
 **Alur pop-up tiga pilihan** (tampilan):
 1. `POST /admin/tipe` atau `POST /admin/unit` (juga `POST /admin/tipe/{id}` dan `PUT /admin/unit/{id}`) dijawab 422 `TIPE_ADA_DI_SAMPAH` atau `UNIT_ADA_DI_SAMPAH`. Tampilkan pop-up dari `detail` (nama atau plat, tanggal dihapus, sisa hari) dengan tiga pilihan.
@@ -526,9 +533,9 @@ Query sama. **200** `application/pdf` (periode, tabel, jumlah transaksi, total p
 |---|---|---|
 | `KREDENSIAL_SALAH` | 401 | email atau kata sandi salah |
 | `EMAIL_BELUM_TERVERIFIKASI` | 403 | akun user belum memverifikasi email |
-| `TOKEN_TIDAK_VALID` | 422 | token verifikasi atau reset salah, kedaluwarsa, atau sudah dipakai |
+| `TOKEN_TIDAK_VALID` | 422 | token verifikasi email atau reset kata sandi salah, email tidak cocok, atau sudah dipakai |
+| `TOKEN_KEDALUWARSA` | 422 | token verifikasi email (12 jam) atau reset kata sandi (60 menit) lewat masa berlaku |
 | `AKUN_NONAKTIF` | 403 | akun admin nonaktif |
-| `GANTI_PASSWORD_DULU` | 403 | admin masih memakai kata sandi sementara |
 | `EMAIL_TIDAK_TERDAFTAR` | 404 | email kirim ulang verifikasi tidak ada |
 | `EMAIL_SUDAH_TERVERIFIKASI` | 409 | kirim ulang verifikasi untuk akun yang sudah terverifikasi |
 | `TAGIHAN_BELUM_LUNAS` | 409 | user masih punya tagihan tambahan belum lunas |
