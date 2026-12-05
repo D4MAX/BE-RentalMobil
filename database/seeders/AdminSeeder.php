@@ -8,8 +8,8 @@ use RuntimeException;
 
 class AdminSeeder extends Seeder
 {
-    /** Nilai bawaan config/rental.php; tertulis di README, jadi tidak boleh dipakai di production. */
-    public const PASSWORD_BAWAAN = 'Admin12345';
+    /** Nilai bawaan config/rental.php; nilai bawaan diketahui publik, jadi tidak boleh dipakai di production. */
+    public const PASSWORD_BAWAAN = 'rahasia1';
 
     public function run(): void
     {
@@ -23,11 +23,10 @@ class AdminSeeder extends Seeder
             ['email' => config('rental.admin_email')],
             [
                 'nama' => config('rental.admin_nama'),
-                'password' => config('rental.admin_password'), // sementara, diganti saat login pertama
+                'password' => config('rental.admin_password'),
                 'role' => 'admin',
                 'aktif' => true,
                 'email_terverifikasi_at' => now(),
-                'wajib_ganti_password' => true,
             ]
         );
     }

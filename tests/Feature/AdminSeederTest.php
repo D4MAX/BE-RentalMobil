@@ -8,24 +8,24 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use RuntimeException;
 use Tests\TestCase;
 
-/** Kata sandi bawaan (tertulis di README) tidak boleh membuat akun admin di production. */
+/** Kata sandi bawaan tidak boleh membuat akun admin di production. */
 class AdminSeederTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_di_luar_production_kata_sandi_bawaan_dipakai_dan_wajib_diganti(): void
+    public function test_di_luar_production_kata_sandi_bawaan_dipakai(): void
     {
         $this->seed(AdminSeeder::class);
 
         $admin = Akun::where('role', 'admin')->first();
-        $this->assertTrue($admin->wajib_ganti_password);
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('rahasia1', $admin->password));
         $this->assertSame(1, Akun::count());
     }
 
     public function test_production_tanpa_admin_password_ditolak_dan_tidak_membuat_akun(): void
     {
         $this->app['env'] = 'production';
-        config(['rental.admin_password' => 'Admin12345']); // nilai bawaan: ADMIN_PASSWORD tidak diisi
+        config(['rental.admin_password' => 'rahasia1']); // nilai bawaan: ADMIN_PASSWORD tidak diisi
 
         try {
             (new AdminSeeder)->run(); // $this->seed() meminta konfirmasi interaktif di production
@@ -41,7 +41,7 @@ class AdminSeederTest extends TestCase
     {
         (new AdminSeeder)->run(); // dibuat saat setup awal (di luar production, kata sandi bawaan)
         $this->app['env'] = 'production';
-        config(['rental.admin_password' => 'Admin12345']); // ADMIN_PASSWORD sudah dihapus dari .env
+        config(['rental.admin_password' => 'rahasia1']); // ADMIN_PASSWORD sudah dihapus dari .env
 
         (new AdminSeeder)->run(); // migrate --seed pada deploy berikutnya tidak boleh gagal
 
@@ -66,7 +66,7 @@ class AdminSeederTest extends TestCase
         $_ENV['ADMIN_PASSWORD'] = $_SERVER['ADMIN_PASSWORD'] = '';
 
         try {
-            $this->assertSame('Admin12345', (require base_path('config/rental.php'))['admin_password']);
+            $this->assertSame('rahasia1', (require base_path('config/rental.php'))['admin_password']);
         } finally {
             putenv('ADMIN_PASSWORD');
             unset($_ENV['ADMIN_PASSWORD'], $_SERVER['ADMIN_PASSWORD']);
