@@ -12,7 +12,7 @@ class Akun extends Authenticatable
 
     protected $table = 'akun';
     protected $primaryKey = 'id_akun';
-    protected $fillable = ['nama', 'email', 'foto', 'password', 'role', 'aktif', 'email_terverifikasi_at', 'wajib_ganti_password'];
+    protected $fillable = ['nama', 'email', 'foto', 'password', 'role', 'aktif', 'email_terverifikasi_at'];
     protected $hidden = ['password'];
 
     protected function casts(): array
@@ -20,7 +20,6 @@ class Akun extends Authenticatable
         return [
             'password' => 'hashed',
             'aktif' => 'boolean',
-            'wajib_ganti_password' => 'boolean',
             'email_terverifikasi_at' => 'datetime',
         ];
     }

@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * Masa berlaku token login: admin 30 menit dan user 60 menit (config rental.token_admin_menit dan token_user_menit),
+ * Masa berlaku token login: admin dan user sama-sama 120 menit (config rental.token_admin_menit dan token_user_menit),
  * diperpanjang selama ada aktivitas (idle timeout, middleware PerpanjangToken), tanpa refresh token.
  */
 class MasaBerlakuTokenTest extends TestCase
@@ -56,26 +56,26 @@ class MasaBerlakuTokenTest extends TestCase
 
     public function test_masa_berlaku_token_per_peran_dari_config(): void
     {
-        $this->assertSame(30, config('rental.token_admin_menit'));
-        $this->assertSame(60, config('rental.token_user_menit'));
+        $this->assertSame(120, config('rental.token_admin_menit'));
+        $this->assertSame(120, config('rental.token_user_menit'));
 
         [$admin] = $this->masuk('admin');
         [$user] = $this->masuk('user');
 
-        $this->assertEqualsWithDelta(30 * 60, now()->diffInSeconds($this->kedaluwarsa($admin)), 5);
-        $this->assertEqualsWithDelta(60 * 60, now()->diffInSeconds($this->kedaluwarsa($user)), 5);
+        $this->assertEqualsWithDelta(120 * 60, now()->diffInSeconds($this->kedaluwarsa($admin)), 5);
+        $this->assertEqualsWithDelta(120 * 60, now()->diffInSeconds($this->kedaluwarsa($user)), 5);
         $this->assertNull(config('sanctum.expiration'), 'sanctum.expiration harus null agar tidak menimpa expires_at per token');
     }
 
     public function test_masa_berlaku_bisa_diubah_lewat_config(): void
     {
-        config(['rental.token_admin_menit' => 5, 'rental.token_user_menit' => 120]);
+        config(['rental.token_admin_menit' => 5, 'rental.token_user_menit' => 45]);
 
         [$admin] = $this->masuk('admin');
         [$user] = $this->masuk('user');
 
         $this->assertEqualsWithDelta(5 * 60, now()->diffInSeconds($this->kedaluwarsa($admin)), 5);
-        $this->assertEqualsWithDelta(120 * 60, now()->diffInSeconds($this->kedaluwarsa($user)), 5);
+        $this->assertEqualsWithDelta(45 * 60, now()->diffInSeconds($this->kedaluwarsa($user)), 5);
     }
 
     public function test_token_kedaluwarsa_ditolak_401_dengan_format_error_yang_sama_dan_tidak_diperpanjang(): void
@@ -86,7 +86,7 @@ class MasaBerlakuTokenTest extends TestCase
             $sebelum = $this->kedaluwarsa($akun);
 
             $this->panggil('GET', '/profil', $token)->assertUnauthorized()
-                ->assertExactJson(['message' => 'Belum login', 'code' => 'BELUM_LOGIN']);
+                ->assertExactJson(['status' => 'gagal', 'message' => 'Belum login', 'code' => 'BELUM_LOGIN']);
 
             $this->assertTrue($this->kedaluwarsa($akun)->equalTo($sebelum), "{$role}: token kedaluwarsa tidak boleh diperpanjang");
         }
@@ -94,7 +94,7 @@ class MasaBerlakuTokenTest extends TestCase
 
     public function test_token_diperpanjang_saat_aktif_dan_sisa_tinggal_separuh(): void
     {
-        foreach (['admin' => 30, 'user' => 60] as $role => $menit) {
+        foreach (['admin' => 120, 'user' => 120] as $role => $menit) {
             [$akun, $token] = $this->masuk($role);
             $this->atur($akun, now()->addMinutes((int) ($menit / 2) - 1)); // sisa kurang dari separuh
 
@@ -108,7 +108,7 @@ class MasaBerlakuTokenTest extends TestCase
     public function test_tidak_ada_query_perpanjangan_selama_sisa_waktu_masih_lebih_dari_separuh(): void
     {
         [$akun, $token] = $this->masuk('user');
-        $this->atur($akun, now()->addMinutes(50)); // 50 dari 60 menit
+        $this->atur($akun, now()->addMinutes(100)); // 100 dari 120 menit
         $sebelum = $this->kedaluwarsa($akun);
 
         DB::enableQueryLog();
@@ -123,7 +123,7 @@ class MasaBerlakuTokenTest extends TestCase
     public function test_perpanjangan_hanya_satu_update_dan_permintaan_berikutnya_tidak_menambah(): void
     {
         [$akun, $token] = $this->masuk('admin');
-        $this->atur($akun, now()->addMinutes(10)); // di bawah separuh dari 30
+        $this->atur($akun, now()->addMinutes(10)); // di bawah separuh dari 120
 
         DB::enableQueryLog();
         $this->panggil('GET', '/profil', $token)->assertOk();
@@ -147,26 +147,20 @@ class MasaBerlakuTokenTest extends TestCase
 
         $this->assertTrue($this->kedaluwarsa($user)->equalTo($sebelum), 'permintaan gagal tidak memperpanjang');
 
-        // Admin dengan kata sandi sementara: 403 GANTI_PASSWORD_DULU juga tidak memperpanjang
-        $admin = $this->buatAkun('admin', ['email' => 'sementara@mail.test', 'wajib_ganti_password' => true]);
+        // Permintaan berhasil (ganti kata sandi) memperpanjang token
+        $admin = $this->buatAkun('admin', ['email' => 'adm@mail.test']);
         $token = $this->postJson(self::API.'/auth/login', ['email' => $admin->email, 'password' => 'benar12345'])->json('data.token');
         $this->atur($admin, now()->addMinutes(5));
-        $sebelum = $this->kedaluwarsa($admin);
-        $this->panggil('GET', '/profil', $token)->assertForbidden()->assertJsonPath('code', 'GANTI_PASSWORD_DULU');
-        $this->assertTrue($this->kedaluwarsa($admin)->equalTo($sebelum));
-
-        // Setelah berhasil (ganti kata sandi), token diperpanjang
-        $this->panggil('PUT', '/profil/password', $token)->assertStatus(422);
-        $this->app['auth']->forgetGuards();
+        $this->app['auth']->forgetGuards(); // guard masih menyimpan user dari permintaan sebelumnya
         $this->withToken($token)->putJson(self::API.'/profil/password', ['password_lama' => 'benar12345', 'password_baru' => 'baru12345', 'konfirmasi' => 'baru12345'])->assertOk();
-        $this->assertEqualsWithDelta(30 * 60, now()->diffInSeconds($this->kedaluwarsa($admin)), 5);
+        $this->assertEqualsWithDelta(120 * 60, now()->diffInSeconds($this->kedaluwarsa($admin)), 5);
     }
 
     public function test_logout_tidak_menghidupkan_token_dan_token_tanpa_masa_berlaku_tidak_disentuh(): void
     {
         [$akun, $token] = $this->masuk('user');
         $this->atur($akun, now()->addMinutes(5));
-        $this->panggil('POST', '/auth/logout', $token)->assertNoContent();
+        $this->panggil('POST', '/auth/logout', $token)->assertOk()->assertJsonPath('status', 'berhasil');
         $this->assertSame(0, $akun->tokens()->count());
         $this->panggil('GET', '/profil', $token)->assertUnauthorized();
 

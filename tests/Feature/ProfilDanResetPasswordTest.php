@@ -258,20 +258,16 @@ class ProfilDanResetPasswordTest extends TestCase
         $this->assertSame([$lama], Storage::disk('public')->allFiles('profil'), 'Berkas baru dibersihkan, berkas lama utuh');
     }
 
-    public function test_profil_butuh_login_dan_admin_sementara_wajib_ganti_password_dulu(): void
+    public function test_profil_butuh_login(): void
     {
         $this->getJson(self::API.'/profil')->assertUnauthorized();
-
-        Akun::create(['nama' => 'Adm', 'email' => 'adm@mail.test', 'password' => 'sementara1', 'role' => 'admin', 'wajib_ganti_password' => true, 'email_terverifikasi_at' => now()]);
-        $t = $this->login('adm@mail.test', 'sementara1');
-        $this->panggil('GET', '/profil', $t)->assertForbidden()->assertJsonPath('code', 'GANTI_PASSWORD_DULU');
     }
 
     // ---------------------------------------------------------------- ganti password
 
-    public function test_ganti_password_mencabut_token_lain_dan_menurunkan_bendera(): void
+    public function test_ganti_password_mencabut_token_lain(): void
     {
-        $akun = $this->buatUser(['wajib_ganti_password' => true]);
+        $akun = $this->buatUser();
         $aktif = $this->login();
         $lain = $this->login();
         $this->assertSame(2, $akun->tokens()->count());
@@ -280,7 +276,6 @@ class ProfilDanResetPasswordTest extends TestCase
             ->assertOk()->assertJsonPath('message', 'Kata sandi berhasil diganti');
 
         $this->assertSame(1, $akun->tokens()->count());
-        $this->assertFalse($akun->fresh()->wajib_ganti_password);
         $this->panggil('GET', '/profil', $aktif)->assertOk();
         $this->panggil('GET', '/profil', $lain)->assertUnauthorized();
         $this->login('budi@mail.test', 'baru12345');
@@ -339,7 +334,7 @@ class ProfilDanResetPasswordTest extends TestCase
         $kedua = $this->mintaToken();
         $this->assertNotSame($pertama, $kedua);
         $this->assertSame(1, TokenAkun::where('id_akun', $akun->id_akun)->where('jenis', 'reset_password')->count());
-        $this->reset($pertama)->assertStatus(422)->assertJsonPath('code', 'TOKEN_RESET_TIDAK_VALID');
+        $this->reset($pertama)->assertStatus(422)->assertJsonPath('code', 'TOKEN_TIDAK_VALID');
         $this->reset($kedua)->assertOk();
     }
 
@@ -386,9 +381,9 @@ class ProfilDanResetPasswordTest extends TestCase
 
     // ---------------------------------------------------------------- reset password
 
-    public function test_reset_berhasil_mencabut_semua_token_menurunkan_bendera_dan_menghapus_token_reset(): void
+    public function test_reset_berhasil_mencabut_semua_token_dan_menghapus_token_reset(): void
     {
-        $akun = $this->buatUser(['wajib_ganti_password' => true, 'email_terverifikasi_at' => null]);
+        $akun = $this->buatUser(['email_terverifikasi_at' => null]);
         // Akun belum terverifikasi tidak bisa login; token dibuat langsung untuk memeriksa pencabutan
         $akun->createToken('user');
         $akun->createToken('user');
@@ -397,7 +392,7 @@ class ProfilDanResetPasswordTest extends TestCase
         $this->reset($token)->assertOk()->assertJsonPath('message', 'Kata sandi berhasil direset, silakan login');
 
         $akun->refresh();
-        $this->assertSame([0, false, true], [$akun->tokens()->count(), $akun->wajib_ganti_password, $akun->email_terverifikasi_at !== null]);
+        $this->assertSame([0, true], [$akun->tokens()->count(), $akun->email_terverifikasi_at !== null]);
         $this->assertSame(0, TokenAkun::where('jenis', 'reset_password')->count());
         $this->postJson(self::API.'/auth/login', ['email' => 'budi@mail.test', 'password' => 'lama12345'])->assertUnauthorized();
         $this->login('budi@mail.test', 'baru12345');
@@ -409,8 +404,8 @@ class ProfilDanResetPasswordTest extends TestCase
         $this->buatUser(['email' => 'ani@mail.test']);
         $token = $this->mintaToken();
 
-        $this->reset('salah'.str_repeat('x', 59))->assertStatus(422)->assertJsonPath('code', 'TOKEN_RESET_TIDAK_VALID');
-        $this->reset($token, ['email' => 'ani@mail.test'])->assertStatus(422)->assertJsonPath('code', 'TOKEN_RESET_TIDAK_VALID');
+        $this->reset('salah'.str_repeat('x', 59))->assertStatus(422)->assertJsonPath('code', 'TOKEN_TIDAK_VALID');
+        $this->reset($token, ['email' => 'ani@mail.test'])->assertStatus(422)->assertJsonPath('code', 'TOKEN_TIDAK_VALID');
         $this->reset($token, ['password' => 'tanpaangka', 'konfirmasi' => 'tanpaangka'])->assertStatus(422)->assertJsonPath('errors.password.0', 'Kata sandi harus mengandung angka');
         $this->reset($token, ['konfirmasi' => 'beda12345'])->assertStatus(422)->assertJsonPath('errors.password.0', 'Konfirmasi kata sandi tidak cocok');
 
@@ -426,7 +421,7 @@ class ProfilDanResetPasswordTest extends TestCase
         $this->travel(59)->minutes();
         $this->reset($token, ['password' => 'tanpaangka', 'konfirmasi' => 'tanpaangka'])->assertStatus(422)->assertJsonValidationErrors('password');
         $this->travel(2)->minutes();
-        $this->reset($token)->assertStatus(422)->assertJsonPath('code', 'TOKEN_RESET_KEDALUWARSA');
+        $this->reset($token)->assertStatus(422)->assertJsonPath('code', 'TOKEN_KEDALUWARSA');
         $this->login('budi@mail.test', 'lama12345');
     }
 
@@ -436,8 +431,8 @@ class ProfilDanResetPasswordTest extends TestCase
         $token = $this->mintaToken();
 
         $this->reset($token)->assertOk();
-        $this->reset($token, ['password' => 'lagi12345', 'konfirmasi' => 'lagi12345'])->assertStatus(422)->assertJsonPath('code', 'TOKEN_RESET_TIDAK_VALID');
-        $this->reset($token, ['email' => 'hantu@mail.test'])->assertStatus(422)->assertJsonPath('code', 'TOKEN_RESET_TIDAK_VALID');
+        $this->reset($token, ['password' => 'lagi12345', 'konfirmasi' => 'lagi12345'])->assertStatus(422)->assertJsonPath('code', 'TOKEN_TIDAK_VALID');
+        $this->reset($token, ['email' => 'hantu@mail.test'])->assertStatus(422)->assertJsonPath('code', 'TOKEN_TIDAK_VALID');
         $this->login('budi@mail.test', 'baru12345');
     }
 

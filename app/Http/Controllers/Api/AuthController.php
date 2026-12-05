@@ -52,7 +52,7 @@ class AuthController extends Controller
     {
         $request->user()->currentAccessToken()->delete();
 
-        return response()->noContent();
+        return response()->json(['message' => 'Logout berhasil']);
     }
 
     public function me(Request $request): AkunResource

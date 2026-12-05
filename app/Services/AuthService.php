@@ -78,7 +78,7 @@ class AuthService
         $this->kirimTautanVerifikasi($akun);
     }
 
-    /** @return array{token: string, user: array, wajib_ganti_password: bool} */
+    /** @return array{token: string, user: array} */
     public function login(string $email, string $password): array
     {
         $akun = Akun::where('email', $email)->first();
@@ -98,7 +98,6 @@ class AuthService
         return [
             'token' => $token,
             'user' => ['id' => $akun->id_akun, 'nama' => $akun->nama_tampil, 'role' => $akun->role],
-            'wajib_ganti_password' => $akun->wajib_ganti_password,
         ];
     }
 
@@ -110,7 +109,7 @@ class AuthService
         }
 
         DB::transaction(function () use ($akun, $passwordBaru) {
-            $akun->update(['password' => $passwordBaru, 'wajib_ganti_password' => false]);
+            $akun->update(['password' => $passwordBaru]);
 
             $aktif = $akun->currentAccessToken();
             $lain = $akun->tokens();
@@ -199,7 +198,7 @@ class AuthService
     }
 
     /**
-     * Reset kata sandi dengan token. Berhasil: kata sandi baru, wajib_ganti_password turun, email dianggap terverifikasi
+     * Reset kata sandi dengan token. Berhasil: kata sandi baru, email dianggap terverifikasi
      * (token sampai ke kotak masuknya), semua token reset akun dihapus, dan SEMUA token Sanctum akun dicabut.
      */
     public function resetPassword(string $email, string $token, string $passwordBaru): void
@@ -210,14 +209,14 @@ class AuthService
                 ->where('token_hash', hash('sha256', $token))->whereNull('dipakai_at')->lockForUpdate()->first() : null;
 
             if (! $record) {
-                throw new ApiException('Token reset tidak valid', 'TOKEN_RESET_TIDAK_VALID', 422);
+                throw new ApiException('Token reset tidak valid', 'TOKEN_TIDAK_VALID', 422);
             }
             if ($record->kedaluwarsa_at->lte(now())) {
-                throw new ApiException('Token reset sudah kedaluwarsa, minta token baru', 'TOKEN_RESET_KEDALUWARSA', 422);
+                throw new ApiException('Token reset sudah kedaluwarsa, minta token baru', 'TOKEN_KEDALUWARSA', 422);
             }
 
             $akun->update([
-                'password' => $passwordBaru, 'wajib_ganti_password' => false,
+                'password' => $passwordBaru,
                 'email_terverifikasi_at' => $akun->email_terverifikasi_at ?? now(),
             ]);
             TokenAkun::where('id_akun', $akun->id_akun)->where('jenis', 'reset_password')->delete();
@@ -256,12 +255,14 @@ class AuthService
         $record = TokenAkun::where('token_hash', hash('sha256', $token))
             ->where('jenis', $jenis)
             ->whereNull('dipakai_at')
-            ->where('kedaluwarsa_at', '>', now())
             ->lockForUpdate()
             ->first();
 
         if (! $record) {
-            throw new ApiException('Tautan tidak valid atau sudah kedaluwarsa', 'TOKEN_TIDAK_VALID', 422);
+            throw new ApiException('Tautan tidak valid', 'TOKEN_TIDAK_VALID', 422);
+        }
+        if ($record->kedaluwarsa_at->lte(now())) {
+            throw new ApiException('Tautan sudah kedaluwarsa, minta tautan baru', 'TOKEN_KEDALUWARSA', 422);
         }
 
         return $record;
