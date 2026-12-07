@@ -33,3 +33,6 @@ rental_mobil_api_key.txt
 *_api_key*.txt
 
 backup_*.sql
+
+.postman/
+postman/
