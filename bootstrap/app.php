@@ -27,6 +27,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'perpanjang_token' => PerpanjangToken::class,
         ]);
 
+        // Tamu tidak pernah diarahkan ke route login (tidak ada); AuthenticationException dirender 401 di bawah
+        $middleware->redirectGuestsTo(fn () => null);
+
         // Global (bukan grup api) agar 404 rute tak dikenal ikut diseragamkan
         $middleware->append(SeragamkanRespons::class);
     })
